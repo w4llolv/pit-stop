@@ -29,36 +29,18 @@
       font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; text-align: center; padding: 24px; box-sizing: border-box;
       background-image: radial-gradient(80% 50% at 50% 30%, rgba(34, 197, 94, .16), transparent 70%); }
     img { width: 112px; height: 112px; border-radius: 28px; box-shadow: 0 16px 40px rgba(34, 197, 94, .3); }
-    h1 { font-size: 22px; margin: 18px 0 4px; }
-    p { color: #8b98ae; margin: 6px auto; max-width: 340px; font-size: 14.5px; }
-    ol { text-align: left; max-width: 340px; margin: 18px auto; padding-left: 20px; color: #c9d3e3; font-size: 14.5px; }
-    li { margin: 6px 0; }
-    a.btn { display: inline-block; margin-top: 10px; padding: 14px 22px; border-radius: 14px; background: #22c55e; color: #04210e; font-weight: 700; text-decoration: none; }
-    .aviso { color: #f59e0b; }
+    a.btn { display: block; margin-top: 28px; padding: 14px 22px; border-radius: 14px; background: #22c55e; color: #04210e; font-weight: 700; text-decoration: none; }
   </style>
 </head>
 <body>
   <main>
-    <img src="icones/icone-512.png" alt="Ícone do app: carro verde">
-    <h1>Clio</h1>
-    <p id="status">Adicione esta página à tela inicial para ter o ícone do carro.</p>
-    <ol>
-      <li><b>iPhone (Safari):</b> botão Compartilhar &rarr; <b>Adicionar à Tela de Início</b>.</li>
-      <li><b>Android (Chrome):</b> menu &#8942; &rarr; <b>Adicionar à tela inicial</b>.</li>
-      <li>Abra pelo ícone: ele vai direto para o app.</li>
-    </ol>
-    <a class="btn" id="abrirApp" href="#">Abrir o app agora</a>
+    <img src="icones/icone-512.png" alt="Clio">
+    <a class="btn" id="abrirApp" href="#">Abrir o app</a>
   </main>
   <script>
-    // Deixa a URL atual como "?abrir=1": é ela que o iPhone grava no atalho.
+    // Deixa a URL atual como "?abrir=1": é ela que o iPhone grava no atalho da tela inicial.
     if (!abrir) history.replaceState(null, '', location.pathname + '?abrir=1');
-    var ok = APP_URL.indexOf('http') === 0;
-    document.getElementById('abrirApp').href = ok ? APP_URL : '#';
-    if (!ok) {
-      var s = document.getElementById('status');
-      s.textContent = 'Falta configurar: edite APP_URL no index.html com a URL do app (termina em /exec).';
-      s.className = 'aviso';
-    }
+    if (APP_URL.indexOf('http') === 0) document.getElementById('abrirApp').href = APP_URL;
   </script>
 </body>
 </html>
