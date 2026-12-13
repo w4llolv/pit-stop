@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <!--
+    Atalho da tela inicial do app do Clio.
+    Por que existe: o Apps Script entrega o app dentro de um iframe do Google e não deixa
+    colocar manifest nem apple-touch-icon na página de fora. Esta página pequena, hospedada
+    no GitHub Pages (grátis), tem o ícone do carro verde e só redireciona para o app.
+    ÚNICA COISA A EDITAR: a constante APP_URL logo abaixo, no <script>.
+  -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clio</title>
+  <meta name="theme-color" content="#070b14">
+  <meta name="apple-mobile-web-app-title" content="Clio">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icones/icone-32.png">
+  <link rel="icon" type="image/svg+xml" href="icones/icone.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="icones/icone-quadrado-180.png">
+  <script>
+    // Cole aqui a URL do app (Implantar > Gerenciar implantações > URL do app da Web, termina em /exec)
+    var APP_URL = 'https://script.google.com/macros/s/AKfycbwedqiqHTgBeKtB1NM8wr0N_VxJNfYKT-PwDoxmaPQu0633_t80AMIc1fFyppdMv2Tb/exec';
+
+    var abrir = /[?&]abrir=1/.test(location.search);
+    if (abrir && APP_URL.indexOf('http') === 0) location.replace(APP_URL);
+  </script>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #070b14; color: #e9eef7;
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; text-align: center; padding: 24px; box-sizing: border-box;
+      background-image: radial-gradient(80% 50% at 50% 30%, rgba(34, 197, 94, .16), transparent 70%); }
+    img { width: 112px; height: 112px; border-radius: 28px; box-shadow: 0 16px 40px rgba(34, 197, 94, .3); }
+    h1 { font-size: 22px; margin: 18px 0 4px; }
+    p { color: #8b98ae; margin: 6px auto; max-width: 340px; font-size: 14.5px; }
+    ol { text-align: left; max-width: 340px; margin: 18px auto; padding-left: 20px; color: #c9d3e3; font-size: 14.5px; }
+    li { margin: 6px 0; }
+    a.btn { display: inline-block; margin-top: 10px; padding: 14px 22px; border-radius: 14px; background: #22c55e; color: #04210e; font-weight: 700; text-decoration: none; }
+    .aviso { color: #f59e0b; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="icones/icone-512.png" alt="Ícone do app: carro verde">
+    <h1>Clio</h1>
+    <p id="status">Adicione esta página à tela inicial para ter o ícone do carro.</p>
+    <ol>
+      <li><b>iPhone (Safari):</b> botão Compartilhar &rarr; <b>Adicionar à Tela de Início</b>.</li>
+      <li><b>Android (Chrome):</b> menu &#8942; &rarr; <b>Adicionar à tela inicial</b>.</li>
+      <li>Abra pelo ícone: ele vai direto para o app.</li>
+    </ol>
+    <a class="btn" id="abrirApp" href="#">Abrir o app agora</a>
+  </main>
+  <script>
+    // Deixa a URL atual como "?abrir=1": é ela que o iPhone grava no atalho.
+    if (!abrir) history.replaceState(null, '', location.pathname + '?abrir=1');
+    var ok = APP_URL.indexOf('http') === 0;
+    document.getElementById('abrirApp').href = ok ? APP_URL : '#';
+    if (!ok) {
+      var s = document.getElementById('status');
+      s.textContent = 'Falta configurar: edite APP_URL no index.html com a URL do app (termina em /exec).';
+      s.className = 'aviso';
+    }
+  </script>
+</body>
+</html>
