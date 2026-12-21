@@ -1,0 +1,4 @@
+# Arquivos do sistema e pacotes gerados
+.DS_Store
+Thumbs.db
+*.zip

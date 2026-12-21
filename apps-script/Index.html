@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <!-- =====================================================================
+       Index.html — estrutura (HTML semântico) do Pit Stop, app do Clio (V3.2, mobile-first).
+       Estilos: Styles.html · Ícones: Icones.html · Lógica: Scripts.html
+       ===================================================================== -->
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark">
+  <title>Pit Stop</title>
+  <?!= include('Styles'); ?>
+</head>
+<body class="travado">
+  <?!= include('Icones'); ?>
+
+  <!-- Tela de abertura: cobre tudo até a primeira resposta do servidor (sem salto de layout) -->
+  <div class="splash" id="splash" role="status" aria-live="polite">
+    <div class="box">
+      <svg class="logo-g" viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-clio"/></svg>
+      <div class="marca">Pit Stop</div>
+      <div class="msg" id="splashMsg">Ligando o motor…</div>
+      <div class="trilha" id="splashTrilha"></div>
+      <div class="falhou" id="splashErro" hidden>
+        <p id="splashErroTxt"></p>
+        <button type="button" class="btn pri" data-acao="recarregar"><svg class="i"><use href="#i-refresh-cw"/></svg>Tentar de novo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Camada "ocupado": aparece por cima durante gravações no servidor -->
+  <div class="ocupado" id="ocupado" role="alert" aria-live="assertive" aria-busy="true">
+    <div class="box"><span class="spin"></span><div class="txt" id="ocupadoTxt">Salvando…</div></div>
+  </div>
+  <div class="topbar-progress" id="progresso" aria-hidden="true"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><svg class="i"><use href="#i-check"/></svg><span id="toastTxt"></span></div>
+
+  <!-- Barra superior -->
+  <header class="appbar" id="appbar">
+    <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-clio"/></svg>
+    <div class="tt">
+      <h1 id="titulo">Clio</h1>
+      <div class="sub" id="subtitulo">Renault Clio Hatch 1.6 16v</div>
+    </div>
+    <button type="button" class="icon-btn" id="btnAtualizar" data-acao="recarregar" aria-label="Atualizar dados">
+      <svg class="i"><use href="#i-refresh-cw"/></svg>
+    </button>
+  </header>
+
+  <main id="conteudo">
+    <!-- ============ INÍCIO ============ -->
+    <section class="view ativa" id="v-inicio" aria-labelledby="tab-inicio">
+      <div class="hero">
+        <div class="rot"><svg class="i sm"><use href="#i-gauge"/></svg>Odômetro</div>
+        <div class="km num" id="heroKm">–<small>km</small></div>
+        <div class="meta" id="heroMeta">&nbsp;</div>
+        <form class="km-form" id="formKmHero" autocomplete="off">
+          <label class="sr" for="novoKm">km do painel agora</label>
+          <input id="novoKm" inputmode="numeric" placeholder="km do painel agora" enterkeyhint="done">
+          <button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Salvar</button>
+        </form>
+      </div>
+
+      <div class="resumo" id="resumo">
+        <button type="button" class="stat r" data-filtro="VENCIDO"><div class="v num" id="nVenc">–</div><div class="l"><svg class="i sm"><use href="#i-circle-alert"/></svg>Vencidos</div></button>
+        <button type="button" class="stat a" data-filtro="EMBREVE"><div class="v num" id="nBreve">–</div><div class="l"><svg class="i sm"><use href="#i-clock"/></svg>Em breve</div></button>
+        <button type="button" class="stat g" data-filtro="OK"><div class="v num" id="nOk">–</div><div class="l"><svg class="i sm"><use href="#i-shield-check"/></svg>Em dia</div></button>
+      </div>
+
+      <div id="blocoNotas" hidden>
+        <div class="sec-tit"><h2>Notas para revisar</h2><span class="tag" id="nNotas">0</span></div>
+        <div class="card lista" style="padding:0" id="listaNotas"></div>
+      </div>
+
+      <div class="sec-tit"><h2>Próximas manutenções</h2><button type="button" class="link-btn" data-ir="manutencao">Ver todas<svg class="i sm"><use href="#i-chevron-right"/></svg></button></div>
+      <div id="proximas"><div class="esq" style="height:132px"></div></div>
+
+      <div class="sec-tit"><h2>Pendências</h2><button type="button" class="link-btn" data-acao="nova-pendencia"><svg class="i sm"><use href="#i-plus"/></svg>Nova</button></div>
+      <div class="card lista" style="padding:0" id="pendencias"><div class="esq" style="height:64px"></div></div>
+
+      <div class="sec-tit"><h2>Resumo</h2></div>
+      <div class="kpis" id="kpisInicio"><div class="esq" style="height:96px"></div><div class="esq" style="height:96px"></div><div class="esq" style="height:96px"></div></div>
+      <div class="versao" id="versaoApp"></div>
+    </section>
+
+    <!-- ============ MANUTENÇÃO ============ -->
+    <section class="view" id="v-manutencao" aria-labelledby="tab-manutencao">
+      <a class="mecanico" id="btnMecanico" href="#" target="_blank" rel="noopener" hidden>
+        <div class="ic"><svg class="i"><use href="#i-message-circle"/></svg></div>
+        <div class="corpo"><b>Contatar mecânico</b><span id="mecanicoTel">Agendar pelo WhatsApp</span></div>
+        <svg class="i sm"><use href="#i-external-link"/></svg>
+      </a>
+      <div class="barra-acoes">
+        <button type="button" class="btn sec mini" data-acao="enviar-nota"><svg class="i sm"><use href="#i-file-up"/></svg>Enviar nota</button>
+        <button type="button" class="btn sec mini" data-acao="buscar-notas"><svg class="i sm"><use href="#i-scan-search"/></svg>Buscar no Drive</button>
+      </div>
+      <div class="chips" id="filtros" role="tablist" aria-label="Filtrar por situação"></div>
+      <div id="listaManut" class="stagger"></div>
+    </section>
+
+    <!-- ============ COMBUSTÍVEL ============ -->
+    <section class="view" id="v-combustivel" aria-labelledby="tab-combustivel">
+      <div class="sec-tit" style="margin-top:12px"><h2>Consumo médio</h2></div>
+      <div class="card" id="cardConsumo"></div>
+
+      <div class="sec-tit"><h2>Últimos abastecimentos</h2><button type="button" class="link-btn" data-acao="novo-abastecimento"><svg class="i sm"><use href="#i-plus"/></svg>Novo</button></div>
+      <div class="card lista" style="padding:0" id="listaAbast"></div>
+      <div class="rodape" id="rodapeImport"></div>
+    </section>
+
+    <!-- ============ GASTOS ============ -->
+    <section class="view" id="v-gastos" aria-labelledby="tab-gastos">
+      <div class="kpis" id="kpisGastos" style="margin-top:12px"></div>
+      <div class="sec-tit"><h2>Últimos 12 meses</h2></div>
+      <div class="card">
+        <div class="grafico" id="grafico" role="list" aria-label="Gastos por mês"></div>
+        <div class="meses" id="meses" aria-hidden="true"></div>
+        <div class="legenda">
+          <span><i style="background:var(--blue)"></i>Combustível</span>
+          <span><i style="background:var(--amber)"></i>Serviços</span>
+          <span><i style="background:var(--violet)"></i>Outros</span>
+        </div>
+        <div class="detalhe-mes" id="detalheMes"></div>
+      </div>
+      <div class="rodape" id="rodapeGastos"></div>
+    </section>
+  </main>
+
+  <!-- Navegação inferior (abas + botão de ação central) -->
+  <nav class="nav" role="tablist" aria-label="Seções do app">
+    <button type="button" class="tab on" role="tab" id="tab-inicio" data-ir="inicio" aria-selected="true"><svg class="i"><use href="#i-house"/></svg>Início</button>
+    <button type="button" class="tab" role="tab" id="tab-manutencao" data-ir="manutencao" aria-selected="false"><svg class="i"><use href="#i-wrench"/></svg>Manutenção<span class="ponto" id="pontoVenc" hidden></span></button>
+    <div class="fab-wrap"><button type="button" class="fab" id="fab" data-acao="menu-novo" aria-label="Registrar algo novo"><svg class="i"><use href="#i-plus"/></svg></button></div>
+    <button type="button" class="tab" role="tab" id="tab-combustivel" data-ir="combustivel" aria-selected="false"><svg class="i"><use href="#i-fuel"/></svg>Combustível</button>
+    <button type="button" class="tab" role="tab" id="tab-gastos" data-ir="gastos" aria-selected="false"><svg class="i"><use href="#i-chart-column"/></svg>Gastos</button>
+  </nav>
+
+  <div class="veu" id="veu"></div>
+
+  <!-- ============ SHEET: menu "Novo" ============ -->
+  <section class="sheet" id="sheetNovo" role="dialog" aria-modal="true" aria-labelledby="tNovo">
+    <div class="alca"></div>
+    <header><h3 id="tNovo">Registrar</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="acoes-rapidas">
+      <button type="button" class="acao larga" data-acao="enviar-nota"><div class="ic t-green"><svg class="i"><use href="#i-file-up"/></svg></div><div><b>Nota de serviço</b><span>Foto ou PDF: eu leio e preencho para você</span></div></button>
+      <button type="button" class="acao" data-acao="novo-abastecimento"><div class="ic t-blue"><svg class="i"><use href="#i-fuel"/></svg></div><b>Abastecimento</b><span>Litros, valor e km</span></button>
+      <button type="button" class="acao" data-acao="novo-servico"><div class="ic t-amber"><svg class="i"><use href="#i-wrench"/></svg></div><b>Manutenção</b><span>Troca ou serviço feito</span></button>
+      <button type="button" class="acao" data-acao="novo-km"><div class="ic t-green"><svg class="i"><use href="#i-gauge"/></svg></div><b>Quilometragem</b><span>Leitura do painel</span></button>
+      <button type="button" class="acao" data-acao="nova-pendencia"><div class="ic t-violet"><svg class="i"><use href="#i-list-todo"/></svg></div><b>Pendência</b><span>Algo para não esquecer</span></button>
+    </div>
+  </section>
+
+  <!-- ============ SHEET: manutenção ============ -->
+  <section class="sheet" id="sheetServ" role="dialog" aria-modal="true" aria-labelledby="tServ">
+    <div class="alca"></div>
+    <header>
+      <div class="ic t-amber"><svg class="i"><use href="#i-wrench"/></svg></div>
+      <div style="flex:1"><h3 id="tServ">Registrar manutenção</h3><p>Entra na aba Servicos e atualiza o plano</p></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <form id="formServ" autocomplete="off" novalidate>
+      <div class="campo"><label for="sCat">O que foi feito</label><select id="sCat"></select></div>
+      <div class="campo"><label for="sDesc">Descrição (opcional)</label><input id="sDesc" placeholder="ex.: Óleo 5W30 + filtro"></div>
+      <div class="duas">
+        <div class="campo"><label for="sData">Data</label><input id="sData" type="date"></div>
+        <div class="campo"><label for="sKm">km</label><input id="sKm" inputmode="numeric"></div>
+      </div>
+      <div class="duas">
+        <div class="campo"><label for="sValor">Peças (R$)</label><input id="sValor" inputmode="decimal" placeholder="0,00"></div>
+        <div class="campo"><label for="sMo">Mão de obra (R$)</label><input id="sMo" inputmode="decimal" placeholder="0,00"></div>
+      </div>
+      <div class="campo"><label for="sOf">Oficina</label><input id="sOf" list="oficinas" placeholder="Onde foi feito"></div>
+      <datalist id="oficinas"><option value="PIAA Centro Automotivo"><option value="Sergio Motors"><option value="MercadoCar"></datalist>
+      <div class="erro" id="sErro" role="alert"></div>
+      <div class="botoes"><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Salvar</button></div>
+    </form>
+  </section>
+
+  <!-- ============ SHEET: abastecimento ============ -->
+  <section class="sheet" id="sheetAbast" role="dialog" aria-modal="true" aria-labelledby="tAbast">
+    <div class="alca"></div>
+    <header>
+      <div class="ic t-blue"><svg class="i"><use href="#i-fuel"/></svg></div>
+      <div style="flex:1"><h3 id="tAbast">Novo abastecimento</h3><p>Preencha 2 de 3 (litros, R$/L, total): o outro é calculado</p></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <form id="formAbast" autocomplete="off" novalidate>
+      <div class="campo"><span class="rotulo">Combustível</span>
+        <div class="seg" id="aComb"><button type="button" class="on" data-v="Gasolina">Gasolina</button><button type="button" data-v="Etanol">Etanol</button></div>
+      </div>
+      <div class="duas">
+        <div class="campo"><label for="aData">Data</label><input id="aData" type="date"></div>
+        <div class="campo"><label for="aKm">km do painel</label><input id="aKm" inputmode="numeric"></div>
+      </div>
+      <div class="tres">
+        <div class="campo"><label for="aL">Litros</label><input id="aL" inputmode="decimal" placeholder="0,00"></div>
+        <div class="campo"><label for="aPreco">R$/litro</label><input id="aPreco" inputmode="decimal" placeholder="0,00"></div>
+        <div class="campo"><label for="aT">Total R$</label><input id="aT" inputmode="decimal" placeholder="0,00"></div>
+      </div>
+      <div class="dica" id="aCalc">&nbsp;</div>
+      <div class="campo"><label for="aP">Posto</label><input id="aP" placeholder="Nome do posto"></div>
+      <label class="toggle" for="aCheio"><span>Tanque cheio</span><span class="switch"><input type="checkbox" id="aCheio"><span></span></span></label>
+      <div class="erro" id="aErro" role="alert"></div>
+      <div class="botoes"><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Salvar</button></div>
+    </form>
+  </section>
+
+  <!-- ============ SHEET: pendência ============ -->
+  <section class="sheet" id="sheetPend" role="dialog" aria-modal="true" aria-labelledby="tPend">
+    <div class="alca"></div>
+    <header>
+      <div class="ic t-violet"><svg class="i"><use href="#i-list-todo"/></svg></div>
+      <div style="flex:1"><h3 id="tPend">Nova pendência</h3><p id="pSub">Avisa por data, por km ou pelos dois</p></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <form id="formPend" autocomplete="off" novalidate>
+      <input type="hidden" id="pId">
+      <div class="campo"><label for="pDesc">O que precisa fazer</label><input id="pDesc" placeholder="ex.: Reapertar parafusos das rodas"></div>
+      <div class="duas">
+        <div class="campo"><label for="pData">Até a data</label><input id="pData" type="date"></div>
+        <div class="campo"><label for="pKm">ou até o km</label><input id="pKm" inputmode="numeric"></div>
+      </div>
+      <div class="campo"><label for="pObs">Observação (opcional)</label><input id="pObs" placeholder="Detalhes para lembrar"></div>
+      <div class="erro" id="pErro" role="alert"></div>
+      <div class="botoes"><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Salvar</button></div>
+      <div class="pend-extra" id="pExtra" hidden>
+        <button type="button" class="btn sec mini" data-acao="pendencia-feita-form"><svg class="i sm"><use href="#i-check"/></svg>Marcar como feita</button>
+        <button type="button" class="btn sec mini perigo" id="pExcluir" data-acao="excluir-pendencia"><svg class="i sm"><use href="#i-trash"/></svg><span>Excluir</span></button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ============ SHEET: quilometragem ============ -->
+  <section class="sheet" id="sheetKm" role="dialog" aria-modal="true" aria-labelledby="tKm">
+    <div class="alca"></div>
+    <header>
+      <div class="ic t-green"><svg class="i"><use href="#i-gauge"/></svg></div>
+      <div style="flex:1"><h3 id="tKm">Atualizar quilometragem</h3><p id="kmAtualTxt">Leitura do painel</p></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <form id="formKm" autocomplete="off" novalidate>
+      <div class="campo"><label for="kKm">km do painel agora</label><input id="kKm" inputmode="numeric"></div>
+      <div class="erro" id="kErro" role="alert"></div>
+      <div class="botoes"><button type="button" class="btn sec" data-fechar>Cancelar</button><button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Salvar</button></div>
+    </form>
+  </section>
+
+  <!-- Envio de nota: câmera/galeria ou PDF -->
+  <input type="file" id="arquivoNota" accept="image/*,application/pdf" hidden>
+
+  <!-- ============ SHEET: revisar nota de serviço ============ -->
+  <section class="sheet" id="sheetNota" role="dialog" aria-modal="true" aria-labelledby="tNota">
+    <div class="alca"></div>
+    <header>
+      <div class="ic t-green"><svg class="i"><use href="#i-file-text"/></svg></div>
+      <div style="flex:1;min-width:0"><h3 id="tNota">Revisar nota</h3><p id="nNomeArq" class="elipse"></p></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <form id="formNota" autocomplete="off" novalidate>
+      <a class="link-btn" id="nLink" href="#" target="_blank" rel="noopener"><svg class="i sm"><use href="#i-external-link"/></svg>Ver o arquivo da nota</a>
+      <div class="campo" id="nModoBox" hidden><span class="rotulo">O que fazer com a nota</span>
+        <div class="seg" id="nModo"><button type="button" class="on" data-v="novo">Novo serviço</button><button type="button" data-v="anexar" id="nModoAnexar">Anexar</button></div>
+        <div class="dica" id="nAnexarDica"></div>
+      </div>
+      <div id="nCampos">
+        <div class="duas">
+          <div class="campo"><label for="nData">Data</label><input id="nData" type="date"></div>
+          <div class="campo"><label for="nKm">km</label><input id="nKm" inputmode="numeric"></div>
+        </div>
+        <div class="duas">
+          <div class="campo"><label for="nOf">Oficina</label><input id="nOf" list="oficinas"></div>
+          <div class="campo"><label for="nTotal">Total da nota (R$)</label><input id="nTotal" inputmode="decimal" placeholder="0,00"></div>
+        </div>
+        <div class="campo"><span class="rotulo">O que foi feito (toque para marcar)</span><div class="chips-wrap" id="nCats"></div></div>
+        <div id="nValores"></div>
+        <div class="campo"><label for="nPag">Pagamento (opcional)</label><input id="nPag" placeholder="ex.: Cartão de crédito"></div>
+      </div>
+      <div class="campo"><label for="nOs">Nº da OS</label><input id="nOs"></div>
+      <details class="lido"><summary>Texto lido da nota</summary><pre id="nTexto"></pre></details>
+      <div class="erro" id="nErro" role="alert"></div>
+      <div class="botoes"><button type="button" class="btn sec perigo" data-acao="ignorar-nota">Ignorar</button><button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Salvar</button></div>
+    </form>
+  </section>
+
+  <?!= include('Scripts'); ?>
+</body>
+</html>

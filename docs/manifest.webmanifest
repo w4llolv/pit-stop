@@ -1,16 +1,19 @@
 {
-  "name": "Clio - Manutenção",
-  "short_name": "Clio",
-  "description": "Manutenção, combustível e gastos do Renault Clio.",
-  "start_url": "./?abrir=1",
+  "id": "./",
+  "name": "Pit Stop",
+  "short_name": "Pit Stop",
+  "description": "Manutenção, combustível e gastos do Clio.",
+  "start_url": "./",
   "scope": "./",
-  "display": "browser",
+  "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#070b14",
   "theme_color": "#070b14",
   "lang": "pt-BR",
   "icons": [
-    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icones/icone-quadrado-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "./icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icones/icone-quadrado-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icones/icone-quadrado-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

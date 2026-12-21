@@ -1,46 +1,60 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <!--
-    Atalho da tela inicial do app do Clio.
-    Por que existe: o Apps Script entrega o app dentro de um iframe do Google e não deixa
-    colocar manifest nem apple-touch-icon na página de fora. Esta página pequena, hospedada
-    no GitHub Pages (grátis), tem o ícone do carro verde e só redireciona para o app.
-    ÚNICA COISA A EDITAR: a constante APP_URL logo abaixo, no <script>.
-  -->
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Clio</title>
-  <meta name="theme-color" content="#070b14">
-  <meta name="apple-mobile-web-app-title" content="Clio">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" sizes="32x32" href="icones/icone-32.png">
-  <link rel="icon" type="image/svg+xml" href="icones/icone.svg">
-  <link rel="apple-touch-icon" sizes="180x180" href="icones/icone-quadrado-180.png">
-  <script>
-    // Cole aqui a URL do app (Implantar > Gerenciar implantações > URL do app da Web, termina em /exec)
-    var APP_URL = 'https://script.google.com/macros/s/AKfycbwedqiqHTgBeKtB1NM8wr0N_VxJNfYKT-PwDoxmaPQu0633_t80AMIc1fFyppdMv2Tb/exec';
-
-    var abrir = /[?&]abrir=1/.test(location.search);
-    if (abrir && APP_URL.indexOf('http') === 0) location.replace(APP_URL);
-  </script>
-  <style>
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #070b14; color: #e9eef7;
-      font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; text-align: center; padding: 24px; box-sizing: border-box;
-      background-image: radial-gradient(80% 50% at 50% 30%, rgba(34, 197, 94, .16), transparent 70%); }
-    img { width: 112px; height: 112px; border-radius: 28px; box-shadow: 0 16px 40px rgba(34, 197, 94, .3); }
-    a.btn { display: block; margin-top: 28px; padding: 14px 22px; border-radius: 14px; background: #22c55e; color: #04210e; font-weight: 700; text-decoration: none; }
-  </style>
+    <!--
+        Pit Stop: página de abertura (casca instalável) do app do Clio.
+        O app roda no Google Apps Script, que não deixa pôr manifest nem ícone na página dele.
+        Esta página, publicada pelo GitHub Pages, é o que o celular instala; o botão abre o app.
+        Se a implantação do Apps Script mudar de endereço, troque o href do botão abaixo.
+        Ao mudar qualquer arquivo desta pasta, suba CACHE_NAME no service-worker.js.
+    -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#070b14">
+    <meta name="description" content="Manutenção, combustível e gastos do Clio.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Pit Stop">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="32x32" href="./icones/icone-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icones/icone-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icones/icone-quadrado-180.png">
+    <title>Pit Stop</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #070b14; color: #f9fafb;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; }
+        body { display: flex; align-items: center; justify-content: center; height: 100vh; height: 100dvh;
+            padding: 20px max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left));
+            background-image: radial-gradient(80% 50% at 50% 30%, rgba(34, 197, 94, .14), transparent 70%); }
+        .container { width: 100%; max-width: 420px; text-align: center; }
+        .logo { width: 132px; height: 132px; object-fit: contain; border-radius: 30px; margin-bottom: 18px;
+            box-shadow: 0 16px 40px rgba(34, 197, 94, .25); }
+        h1 { margin: 0 0 10px; color: #ecf7f1; font-size: 28px; }
+        p { margin: 0 0 24px; color: #d1d5db; line-height: 1.5; }
+        .button { display: block; width: 100%; padding: 17px 20px; border-radius: 12px; background: linear-gradient(135deg, #22c55e, #16a34a);
+            color: #fff; text-decoration: none; font-size: 18px; font-weight: bold; }
+        .button:active { transform: scale(0.98); }
+        .versao { margin-top: 18px; font-size: 12px; color: #6b7280; }
+    </style>
 </head>
 <body>
-  <main>
-    <img src="icones/icone-512.png" alt="Clio">
-    <a class="btn" id="abrirApp" href="#">Abrir o app</a>
-  </main>
-  <script>
-    // Deixa a URL atual como "?abrir=1": é ela que o iPhone grava no atalho da tela inicial.
-    if (!abrir) history.replaceState(null, '', location.pathname + '?abrir=1');
-    if (APP_URL.indexOf('http') === 0) document.getElementById('abrirApp').href = APP_URL;
-  </script>
+    <main class="container">
+        <img class="logo" src="./icones/icone-512.png" alt="Pit Stop">
+        <h1>Pit Stop</h1>
+        <p>Seu aplicativo de manutenção do carro.</p>
+        <!-- Link do App da Web do Apps Script (termina em /exec). Troque se a implantação mudar. -->
+        <a class="button" href="https://script.google.com/macros/s/AKfycbwedqiqHTgBeKtB1NM8wr0N_VxJNfYKT-PwDoxmaPQu0633_t80AMIc1fFyppdMv2Tb/exec">Abrir aplicativo</a>
+        <div class="versao">versão 3.2.0</div>
+    </main>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('./service-worker.js', { scope: './' })
+                    .catch(function (erro) { console.warn('Não foi possível registrar o service worker:', erro); });
+            });
+        }
+    </script>
 </body>
 </html>

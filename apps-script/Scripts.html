@@ -1,0 +1,839 @@
+<!-- =====================================================================
+     Scripts.html — lógica do Pit Stop, app do Clio (V3.2, mobile-first)
+     Incluído no fim do Index.html pela função include('Scripts') do Code.gs
+     Conversa com o servidor só pelas funções que já existiam no Code.gs:
+       getDashboard, atualizarKm, registrarManutencaoRapida, registrarAbastecimento,
+       adicionarPendencia, marcarPendenciaFeita, salvarKmAbastecimento, importarAgoraApp,
+       editarPendencia e excluirPendencia (V3.2)
+     e as de Notas.gs (V3.1): getNotasPendentes, buscarNotasSeVelho, buscarNotasNovas,
+       enviarNota, confirmarNota, ignorarNota
+     ===================================================================== -->
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------
+   * Estado e utilitários
+   * ------------------------------------------------------------------ */
+  var D = null;                 // dados do painel (getDashboard)
+  var abaAtual = 'inicio';
+  var filtroAtual = 'TODOS';
+  var mesSel = 11;              // mês selecionado no gráfico (11 = mês atual)
+  var kmMostrado = 0;           // valor exibido no odômetro (para a animação)
+  var sheetAberto = null;
+  var primeiraCarga = true;
+  var NOTAS = [];               // notas de serviço aguardando revisão
+  var notaAtual = null;
+  var catsNota = [];            // categorias marcadas na revisão da nota
+  var PEND = {};                // pendências abertas por id (para editar)
+  var tExcluir = null;          // tempo para confirmar a exclusão de uma pendência
+
+  var $ = function (id) { return document.getElementById(id); };
+  var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  var MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var reduzMovimento = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /** Escapa texto vindo da planilha antes de pôr no HTML. */
+  function esc(s) {
+    return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function vazio(v) { return v === '' || v === null || v === undefined; }
+  function brl(v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function brlCurto(v) {
+    var n = Number(v || 0);
+    if (n >= 100000) return 'R$ ' + (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil';
+    if (n >= 1000) return 'R$ ' + Math.round(n).toLocaleString('pt-BR');
+    return brl(n);
+  }
+  function kmf(v) { return vazio(v) ? '–' : Number(v).toLocaleString('pt-BR'); }
+  function dec(v, casas) { return vazio(v) ? '–' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: casas === undefined ? 1 : casas }); }
+  function dt(s) { if (!s) return '–'; var p = String(s).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function dtCurta(s) { if (!s) return '–'; var p = String(s).split('-'); return Number(p[2]) + ' ' + MESES[Number(p[1]) - 1]; }
+  function hojeIso() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  /** Lê número digitado no padrão brasileiro ("1.234,56", "6,29", "198890"). Devolve NaN se inválido. */
+  function numBR(s) {
+    s = String(s || '').trim().replace(/\s/g, '').replace(/^R\$/i, '');
+    if (!s) return NaN;
+    if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    return Number(s);
+  }
+  function ico(nome, cls) { return '<svg class="i' + (cls ? ' ' + cls : '') + '"><use href="#i-' + nome + '"/></svg>'; }
+  function vibrar() { try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* sem vibração */ } }
+  function statusDe(s) { s = String(s || '').replace(/\s/g, '').toUpperCase(); return s === 'VENCIDO' || s === 'EMBREVE' ? s : 'OK'; }
+  function rotuloStatus(st) { return st === 'EMBREVE' ? 'Em breve' : st === 'VENCIDO' ? 'Vencido' : 'Em dia'; }
+  function corStatus(st) { return st === 'VENCIDO' ? 'var(--red)' : st === 'EMBREVE' ? 'var(--amber)' : 'var(--green)'; }
+
+  /** Ícone de cada manutenção a partir do nome/categoria (sem acento, minúsculas). */
+  function iconeManut(a) {
+    var t = (String(a.categoria) + ' ' + String(a.nome)).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    var regras = [
+      [/oleo|lubrif/, 'droplet'], [/pneu|alinh|balanc|rodizio|roda/, 'circle-dot'], [/freio|pastilha|disco/, 'disc'],
+      [/correia|tensor/, 'cog'], [/filtro/, 'funnel'], [/bateria/, 'battery'], [/arrefec|radiador|agua|aditivo/, 'thermometer'],
+      [/vela|igni|cabo/, 'zap'], [/ar.?cond|climat/, 'snowflake'], [/ipva|licenc|document|seguro/, 'file-text'],
+      [/suspens|amortec|bucha|pivo/, 'car-front']
+    ];
+    for (var i = 0; i < regras.length; i++) if (regras[i][0].test(t)) return regras[i][1];
+    return 'wrench';
+  }
+  function tomStatus(st) { return st === 'VENCIDO' ? 't-red' : st === 'EMBREVE' ? 't-amber' : 't-green'; }
+
+  /** Texto de prazo: "venceu há 12 dias", "vence hoje", "faltam 40 dias", "em ~5 meses". */
+  function textoPrazo(dias) {
+    if (dias === null || dias === undefined) return '';
+    if (dias < -730) return 'venceu há ~' + Math.round(-dias / 365) + ' anos';
+    if (dias < -75) return 'venceu há ~' + Math.round(-dias / 30.4) + ' meses';
+    if (dias < 0) return 'venceu há ' + (-dias) + (dias === -1 ? ' dia' : ' dias');
+    if (dias === 0) return 'vence hoje';
+    if (dias > 75) return 'em ~' + Math.round(dias / 30.4) + ' meses';
+    return 'faltam ' + dias + (dias === 1 ? ' dia' : ' dias');
+  }
+
+  /* ------------------------------------------------------------------
+   * Servidor: google.script.run como Promise
+   * ------------------------------------------------------------------ */
+  function servidor(fn, args) {
+    return new Promise(function (ok, falha) {
+      var r = google.script.run.withSuccessHandler(ok).withFailureHandler(falha);
+      r[fn].apply(r, args || []);
+    });
+  }
+  function msgErro(e) { return (e && (e.message || e)) ? String(e.message || e).replace(/^Exception:\s*/, '') : 'Erro desconhecido'; }
+
+  /** Mostra a camada "ocupado" (posição fixa, sem mexer no layout) enquanto a promessa roda. */
+  var contOcupado = 0;
+  function ocupado(texto, promessa) {
+    contOcupado++;
+    $('ocupadoTxt').textContent = texto || 'Salvando…';
+    $('ocupado').classList.add('on');
+    function fim() { if (--contOcupado <= 0) { contOcupado = 0; $('ocupado').classList.remove('on'); } }
+    return promessa.then(function (r) { fim(); return r; }, function (e) { fim(); throw e; });
+  }
+
+  var tToast = null;
+  function toast(texto, ruim) {
+    var t = $('toast');
+    $('toastTxt').textContent = texto;
+    t.classList.toggle('ruim', !!ruim);
+    t.querySelector('use').setAttribute('href', ruim ? '#i-triangle-alert' : '#i-check');
+    t.classList.add('on');
+    clearTimeout(tToast);
+    tToast = setTimeout(function () { t.classList.remove('on'); }, ruim ? 4200 : 2600);
+  }
+
+  /* ------------------------------------------------------------------
+   * Carga de dados
+   * ------------------------------------------------------------------ */
+  var frasesSplash = ['Ligando o motor…', 'Conferindo o óleo…', 'Calibrando os pneus…', 'Lendo a planilha…'];
+  var tFrase = null;
+  function iniciarFrases() {
+    var i = 0;
+    tFrase = setInterval(function () { i = (i + 1) % frasesSplash.length; $('splashMsg').textContent = frasesSplash[i]; }, 1400);
+  }
+
+  function carregar() {
+    var btn = $('btnAtualizar');
+    if (!primeiraCarga) { $('progresso').classList.add('on'); btn.classList.add('girando'); }
+    var notas = servidor('getNotasPendentes').catch(function () { return []; });   // não trava o app se Notas.gs faltar
+    return Promise.all([servidor('getDashboard'), notas]).then(function (res) {
+      D = res[0];
+      NOTAS = res[1] || [];
+      desenharTudo();
+      if (primeiraCarga) { fecharSplash(); setTimeout(buscarNotasFundo, 800); }
+      primeiraCarga = false;
+    }).catch(function (e) {
+      if (primeiraCarga) {
+        clearInterval(tFrase);
+        $('splashTrilha').hidden = true;
+        $('splashMsg').textContent = 'Não consegui carregar os dados.';
+        $('splashErroTxt').textContent = msgErro(e);
+        $('splashErro').hidden = false;
+      } else {
+        toast('Falha ao atualizar: ' + msgErro(e), true);
+      }
+    }).then(function () {
+      $('progresso').classList.remove('on');
+      btn.classList.remove('girando');
+    });
+  }
+
+  function fecharSplash() {
+    clearInterval(tFrase);
+    $('splash').classList.add('sair');
+    document.body.classList.remove('travado');
+    setTimeout(function () { $('splash').hidden = true; }, 500);
+  }
+
+  /** Recarrega depois de gravar algo, avisando com um toast. */
+  function depoisDeSalvar(texto) {
+    fecharSheet();
+    vibrar();
+    toast(texto);
+    return carregar();
+  }
+
+  /* ------------------------------------------------------------------
+   * Desenho das telas
+   * ------------------------------------------------------------------ */
+  function desenharTudo() {
+    desenharCabecalho();
+    desenharNotas();
+    desenharInicio();
+    desenharManutencao();
+    desenharCombustivel();
+    desenharGastos();
+    $('sCat').innerHTML = (D.categorias || []).map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+  }
+
+  function desenharCabecalho() {
+    var c = D.carro || {};
+    $('titulo').textContent = 'Clio' + (c.placa ? ' · ' + c.placa : '');
+    $('subtitulo').textContent = c.modelo || 'Renault Clio Hatch 1.6 16v';
+    $('kmAtualTxt').textContent = 'Registrado: ' + kmf(c.kmAtual) + ' km em ' + dt(c.dataKm);
+  }
+
+  function animarKm(alvo) {
+    alvo = Number(alvo) || 0;
+    var el = $('heroKm');
+    var ini = kmMostrado || Math.max(0, alvo - 400);
+    if (reduzMovimento || ini === alvo) { el.innerHTML = kmf(alvo) + '<small>km</small>'; kmMostrado = alvo; return; }
+    var t0 = null, dur = 900;
+    function passo(t) {
+      if (!t0) t0 = t;
+      var p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.innerHTML = kmf(Math.round(ini + (alvo - ini) * e)) + '<small>km</small>';
+      if (p < 1) requestAnimationFrame(passo); else kmMostrado = alvo;
+    }
+    requestAnimationFrame(passo);
+  }
+
+  function contagem() {
+    var n = { VENCIDO: 0, EMBREVE: 0, OK: 0 };
+    (D.alertas || []).forEach(function (a) { n[statusDe(a.status)]++; });
+    return n;
+  }
+
+  function cardManut(a, compacto) {
+    var st = statusDe(a.status), pct = Math.max(0, Math.min(Number(a.pct) || 0, 100));
+    var prazo = textoPrazo(a.dias);
+    var prox = [a.proximaData ? dt(a.proximaData) : null, !vazio(a.proximoKm) ? kmf(a.proximoKm) + ' km' : null].filter(Boolean).join(' ou ');
+    var ult = (a.ultimaData ? dt(a.ultimaData) : '–') + (!vazio(a.ultimoKm) ? ' · ' + kmf(a.ultimoKm) + ' km' : '');
+    var kmRest = vazio(a.kmRestantes) ? '' : (a.kmRestantes < 0 ? 'passou ' + kmf(-a.kmRestantes) + ' km' : 'faltam ' + kmf(a.kmRestantes) + ' km');
+    var h = '<article class="card' + (compacto ? ' press' : '') + '"' + (compacto ? ' data-ir="manutencao" data-filtro-ir="' + st + '" role="button" tabindex="0"' : '') + '>' +
+      '<div class="mnt"><div class="ic ' + tomStatus(st) + '">' + ico(iconeManut(a)) + '</div><div class="corpo">' +
+      '<div class="linha1"><div class="nome">' + esc(a.nome) + '</div><span class="badge ' + st + '">' + rotuloStatus(st) + '</span></div>' +
+      '<div class="quando cor-' + st + '">' + esc([prazo, kmRest].filter(Boolean).join(' · ') || 'sem previsão') + '</div>' +
+      '<div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Intervalo usado"><i data-w="' + pct + '" style="background:' + corStatus(st) + '"></i></div>';
+    if (!compacto) {
+      h += '<div class="grade"><div>Próxima<b>' + esc(prox || '–') + '</b></div><div>Última<b>' + esc(ult) + '</b></div></div>' +
+        (a.obs ? '<div class="dica" style="margin-top:8px">' + esc(a.obs) + '</div>' : '') +
+        '<div class="acao-linha"><button type="button" class="btn sec mini" data-acao="fiz-troca" data-cat="' + esc(a.categoria) + '">' + ico('check', 'sm') + 'Fiz essa troca</button></div>';
+    } else {
+      h += '<div class="dica" style="margin-top:0">Próxima: ' + esc(prox || '–') + '</div>';
+    }
+    return h + '</div></div></article>';
+  }
+
+  /** Anima as barras de progresso depois de inseridas (a largura sai de 0). */
+  function animarBarras(raiz) {
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        raiz.querySelectorAll('.barra > i[data-w]').forEach(function (i) { i.style.width = i.getAttribute('data-w') + '%'; });
+      });
+    });
+  }
+
+  function desenharInicio() {
+    var c = D.carro || {};
+    animarKm(c.kmAtual);
+    $('heroMeta').textContent = 'Atualizado em ' + dt(c.dataKm) + (c.kmDia ? ' · ~' + dec(c.kmDia) + ' km/dia' : '');
+    $('novoKm').placeholder = 'Ex.: ' + kmf((Number(c.kmAtual) || 0) + 150);
+
+    var n = contagem();
+    $('nVenc').textContent = n.VENCIDO; $('nBreve').textContent = n.EMBREVE; $('nOk').textContent = n.OK;
+    $('pontoVenc').hidden = !n.VENCIDO;
+
+    var top = (D.alertas || []).filter(function (a) { return statusDe(a.status) !== 'OK'; }).slice(0, 3);
+    if (!top.length) top = (D.alertas || []).slice(0, 2);
+    $('proximas').innerHTML = top.length ? '<div class="stagger">' + top.map(function (a) { return cardManut(a, true); }).join('') + '</div>'
+      : '<div class="card vazio">' + ico('shield-check') + '<div>Nenhuma manutenção cadastrada no plano.</div></div>';
+    animarBarras($('proximas'));
+
+    var pend = D.pendencias || [];
+    PEND = {};
+    pend.forEach(function (p) { PEND[p.id] = p; });
+    $('pendencias').innerHTML = pend.length ? pend.map(function (p) {
+      var v = [p.venceData ? 'até ' + dt(p.venceData) : '', !vazio(p.venceKm) ? 'aos ' + kmf(p.venceKm) + ' km' : ''].filter(Boolean).join(' · ');
+      return '<div class="item">' +
+        '<button type="button" class="check-btn" data-acao="pendencia-feita" data-id="' + esc(p.id) + '" aria-label="Marcar como feita">' + ico('check', 'sm') + '</button>' +
+        '<div class="corpo toque" data-acao="editar-pendencia" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Editar pendência"><div class="t1">' + esc(p.descricao) + '</div>' +
+        (v || p.obs ? '<div class="t2' + (p.atrasada ? ' atrasada' : '') + '">' + esc(v || p.obs) + (p.atrasada ? ' · atrasada' : '') + '</div>' : '') +
+        '</div><button type="button" class="editar" data-acao="editar-pendencia" data-id="' + esc(p.id) + '" aria-label="Editar">' + ico('pencil', 'sm') + '</button></div>';
+    }).join('') : '<div class="vazio">' + ico('party-popper') + '<div>Nada pendente. Tudo em dia!</div></div>';
+
+    var g = D.gastos || {};
+    $('kpisInicio').innerHTML = kpi('wallet', 't-green', brlCurto(g.mesAtual), 'Gasto no mês', 'gastos') +
+      kpi('fuel', 't-blue', D.consumo ? dec(D.consumo.kmL) + ' km/l' : '–', 'Consumo médio', 'combustivel') +
+      kpi('route', 't-violet', D.consumo ? brl(D.consumo.custoKm) : '–', 'Custo por km', 'combustivel');
+    $('versaoApp').textContent = D.versao ? 'Pit Stop v' + D.versao : '';
+  }
+
+  /** Cartão de número. Com destino, vira botão que abre aquela aba. */
+  function kpi(icone, tom, valor, rotulo, destino) {
+    var miolo = '<div class="ic ' + tom + '">' + ico(icone, 'sm') + '</div><div class="v num">' + esc(valor) + '</div><div class="l">' + esc(rotulo) + '</div>';
+    return destino ? '<button type="button" class="kpi" data-ir="' + destino + '" aria-label="' + esc(rotulo) + ': ' + esc(valor) + '. Abrir">' + miolo + '</button>'
+      : '<div class="kpi">' + miolo + '</div>';
+  }
+
+  /** Botão "Contatar mecânico": abre o WhatsApp com uma mensagem pronta (dá para editar antes de enviar). */
+  function desenharMecanico() {
+    var m = D.mecanico || {}, tel = String(m.whatsapp || '').replace(/\D/g, '');
+    var b = $('btnMecanico');
+    b.hidden = !tel;
+    if (!tel) return;
+    var c = D.carro || {};
+    var vencidos = (D.alertas || []).filter(function (a) { return statusDe(a.status) === 'VENCIDO'; }).map(function (a) { return a.nome; });
+    var txt = 'Olá! Gostaria de agendar um horário para o meu ' + (c.modelo || 'Renault Clio') + (c.placa ? ' (placa ' + c.placa + ')' : '') + '.' +
+      (vencidos.length ? ' Itens vencidos: ' + vencidos.join(', ') + '.' : '');
+    b.href = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(txt);
+    var f = tel.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
+    $('mecanicoTel').textContent = 'Agendar pelo WhatsApp' + (f ? ' · (' + f[1] + ') ' + f[2] + '-' + f[3] : '');
+  }
+
+  function desenharManutencao() {
+    desenharMecanico();
+    var n = contagem(), total = (D.alertas || []).length;
+    var filtros = [['TODOS', 'Todos', total], ['VENCIDO', 'Vencidos', n.VENCIDO], ['EMBREVE', 'Em breve', n.EMBREVE], ['OK', 'Em dia', n.OK]];
+    $('filtros').innerHTML = filtros.map(function (f) {
+      return '<button type="button" role="tab" class="chip' + (f[0] === filtroAtual ? ' on' : '') + '" aria-selected="' + (f[0] === filtroAtual) + '" data-filtro-lista="' + f[0] + '">' + f[1] + '<span class="n">' + f[2] + '</span></button>';
+    }).join('');
+    var lista = (D.alertas || []).filter(function (a) { return filtroAtual === 'TODOS' || statusDe(a.status) === filtroAtual; });
+    $('listaManut').innerHTML = lista.length ? lista.map(function (a) { return cardManut(a, false); }).join('')
+      : '<div class="card vazio">' + ico('shield-check') + '<div>Nada nesta categoria.</div></div>';
+    animarBarras($('listaManut'));
+  }
+
+  function desenharCombustivel() {
+    var c = D.consumo;
+    $('cardConsumo').innerHTML = c ?
+      '<div class="consumo"><div><div class="rotulo">Média</div><div class="grande num">' + dec(c.kmL) + '<small>km/l</small></div></div>' +
+      '<div><div class="rotulo">Custo por km</div><div class="grande num" style="font-size:24px">' + brl(c.custoKm) + '</div></div></div>' +
+      '<div class="dica" style="margin-top:10px">' + ico('calendar', 'sm') + ' ' + dt(c.de) + ' a ' + dt(c.ate) + ' · ' + kmf(c.km) + ' km · ' + dec(c.litros) + ' L</div>'
+      : '<div class="vazio" style="padding:10px">' + ico('fuel') + '<div>Ainda sem dados suficientes.<br>Registre o km nos abastecimentos ou atualize o painel.</div></div>';
+
+    var ab = D.abastecimentos || [];
+    $('listaAbast').innerHTML = ab.length ? ab.map(function (a) {
+      var semKm = vazio(a.km);
+      return '<div class="item col"><div class="ic t-blue">' + ico('fuel', 'sm') + '</div><div class="corpo">' +
+        '<div class="t1">' + dtCurta(a.data) + ' · ' + dec(a.litros, 2) + ' L</div>' +
+        '<div class="t2">' + esc(a.posto || 'Posto não informado') + (semKm ? '' : ' · ' + kmf(a.km) + ' km') + '</div>' +
+        (a.origem === 'shellbox' ? '<div style="margin-top:4px"><span class="tag">' + ico('receipt', 'sm') + 'Shell Box</span></div>' : '') +
+        (a.obs ? '<div class="aviso">' + esc(a.obs) + '</div>' : '') +
+        (semKm ? '<form class="km-inline" data-form-km-abast="' + esc(a.id) + '"><input inputmode="numeric" placeholder="km neste dia (opcional)" aria-label="km neste abastecimento"><button type="submit" class="btn sec mini">OK</button></form>' : '') +
+        '</div><div class="dir"><div class="val num">' + brl(a.total) + '</div></div></div>';
+    }).join('') : '<div class="vazio">' + ico('fuel') + '<div>Nenhum abastecimento registrado.</div></div>';
+
+    var imp = D.ultimaImportacao;
+    $('rodapeImport').innerHTML =
+      (imp ? 'Última importação: ' + esc(new Date(imp.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) +
+        (imp.r && imp.r.erros && imp.r.erros.length ? '<br><span class="atrasada">' + esc(imp.r.erros.join('; ')) + '</span>' : '') + '<br>' : '') +
+      '<button type="button" class="link-btn" data-acao="importar">' + ico('download', 'sm') + 'Importar recibos agora</button>' +
+      ' · <a href="' + esc(D.planilha) + '" target="_blank" rel="noopener">' + ico('sheet', 'sm') + ' Abrir planilha</a>';
+  }
+
+  function desenharGastos() {
+    var g = D.gastos || { meses: [] };
+    $('kpisGastos').innerHTML = kpi('wallet', 't-green', brlCurto(g.mesAtual), 'Este mês') +
+      kpi('trending-up', 't-amber', brlCurto(g.mediaMes), 'Média/mês') + kpi('banknote', 't-violet', brlCurto(g.total12), '12 meses');
+    var meses = g.meses || [];
+    if (mesSel >= meses.length) mesSel = meses.length - 1;
+    var max = Math.max.apply(null, meses.map(function (m) { return m.total; }).concat([1]));
+    var graf = $('grafico');
+    graf.classList.remove('pronto');
+    graf.innerHTML = meses.map(function (m, i) {
+      var nome = MESES_LONGOS[Number(m.mes.slice(5)) - 1];
+      function seg(v, cor) { return v > 0 ? '<span style="height:' + (v / max * 100) + '%;background:' + cor + '"></span>' : ''; }
+      var alt = m.total > 0 ? Math.max(2, m.total / max * 100) : 2;
+      return '<button type="button" class="col' + (i === mesSel ? ' sel' : '') + '" role="listitem" data-mes="' + i + '" aria-label="' + nome + ': ' + brl(m.total) + '">' +
+        '<div class="pilha" style="height:' + alt + '%;transition-delay:' + (i * 30) + 'ms">' +
+        seg(m.combustivel, 'var(--blue)') + seg(m.servicos, 'var(--amber)') + seg(m.outros, 'var(--violet)') + '</div></button>';
+    }).join('');
+    // Dentro da pilha, cada segmento é % da altura da própria pilha
+    graf.querySelectorAll('.col').forEach(function (col, i) {
+      var m = meses[i], spans = col.querySelectorAll('.pilha span'), vals = [m.combustivel, m.servicos, m.outros].filter(function (v) { return v > 0; });
+      spans.forEach(function (s, k) { s.style.height = (vals[k] / (m.total || 1) * 100) + '%'; });
+    });
+    $('meses').innerHTML = meses.map(function (m, i) { return '<span' + (i === mesSel ? ' class="sel"' : '') + '>' + MESES[Number(m.mes.slice(5)) - 1].charAt(0) + '</span>'; }).join('');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { graf.classList.add('pronto'); }); });
+    desenharDetalheMes();
+    $('rodapeGastos').innerHTML = 'Soma serviços, combustível e gastos da aba Gastos marcados com conta = S. ' +
+      '<a href="' + esc(D.planilha) + '" target="_blank" rel="noopener">Abrir planilha</a>';
+  }
+
+  function desenharDetalheMes() {
+    var m = (D.gastos.meses || [])[mesSel];
+    if (!m) { $('detalheMes').innerHTML = ''; return; }
+    var nome = MESES_LONGOS[Number(m.mes.slice(5)) - 1];
+    nome = nome.charAt(0).toUpperCase() + nome.slice(1) + ' de ' + m.mes.slice(0, 4);
+    $('detalheMes').innerHTML = '<div class="rotulo">' + nome + '</div>' +
+      '<div class="lin"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--blue);margin-right:8px"></i>Combustível</span><span class="num">' + brl(m.combustivel) + '</span></div>' +
+      '<div class="lin"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--amber);margin-right:8px"></i>Serviços</span><span class="num">' + brl(m.servicos) + '</span></div>' +
+      '<div class="lin"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--violet);margin-right:8px"></i>Outros</span><span class="num">' + brl(m.outros) + '</span></div>' +
+      '<div class="lin tot"><span>Total</span><span class="num">' + brl(m.total) + '</span></div>';
+  }
+
+  /* ------------------------------------------------------------------
+   * Notas de serviço (leitura automática)
+   * ------------------------------------------------------------------ */
+  function desenharNotas() {
+    $('blocoNotas').hidden = !NOTAS.length;
+    $('nNotas').textContent = NOTAS.length;
+    $('listaNotas').innerHTML = NOTAS.map(function (n, i) {
+      var info = [n.data ? dt(n.data) : '', n.oficina, !vazio(n.total) ? brl(n.total) : ''].filter(Boolean).join(' · ');
+      return '<div class="item"><span class="nota-novo"></span><div class="corpo"><div class="t1 elipse">' + esc(n.nome) + '</div>' +
+        '<div class="t2">' + esc(info || 'Toque em Revisar para conferir') + '</div></div>' +
+        '<button type="button" class="btn sec mini" data-acao="revisar-nota" data-i="' + i + '">Revisar</button></div>';
+    }).join('');
+  }
+
+  /** Ao abrir o app, procura notas novas no Drive sem atrapalhar (no máximo a cada 10 min). */
+  function buscarNotasFundo() {
+    servidor('buscarNotasSeVelho').then(function (r) {
+      if (r && r.novas > 0) return servidor('getNotasPendentes').then(function (n) {
+        NOTAS = n || []; desenharNotas();
+        toast(r.novas + (r.novas === 1 ? ' nota nova para revisar' : ' notas novas para revisar'));
+      });
+    }).catch(function () { /* silencioso: o botão "Buscar no Drive" mostra o erro */ });
+  }
+
+  function buscarNotasAgora() {
+    ocupado('Procurando notas no Drive…', servidor('buscarNotasNovas')).then(function (r) {
+      return servidor('getNotasPendentes').then(function (n) {
+        NOTAS = n || []; desenharNotas();
+        if (r.erros && r.erros.length) toast('Algumas notas sem texto: ' + r.erros[0], true);
+        else toast(r.novas ? r.novas + ' nota(s) nova(s) lida(s)' : 'Nenhuma nota nova na pasta');
+        if (NOTAS.length) irPara('inicio');
+      });
+    }).catch(function (e) { toast(msgErro(e), true); });
+  }
+
+  /** Lê o arquivo escolhido: foto vira JPEG reduzido (envio rápido, OCR bom); PDF vai como está. */
+  function lerArquivo(file) {
+    return new Promise(function (ok, falha) {
+      if (file.type === 'application/pdf') {
+        if (file.size > 20 * 1024 * 1024) return falha(new Error('PDF maior que 20 MB.'));
+        var r = new FileReader();
+        r.onload = function () { ok({ mime: file.type, base64: String(r.result).split(',')[1] }); };
+        r.onerror = function () { falha(r.error); };
+        r.readAsDataURL(file);
+      } else if (/^image\//.test(file.type)) {
+        var url = URL.createObjectURL(file), img = new Image();
+        img.onload = function () {
+          var max = 2200, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+          var c = document.createElement('canvas');
+          c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          ok({ mime: 'image/jpeg', base64: c.toDataURL('image/jpeg', 0.88).split(',')[1] });
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); falha(new Error('Não consegui abrir essa imagem. Tente tirar a foto pela câmera.')); };
+        img.src = url;
+      } else {
+        falha(new Error('Envie uma foto ou um PDF.'));
+      }
+    });
+  }
+
+  function enviarArquivoNota(file) {
+    if (!file) return;
+    fecharSheet();
+    ocupado('Enviando e lendo a nota…', lerArquivo(file).then(function (a) { return servidor('enviarNota', [a]); }))
+      .then(function (nota) {
+        NOTAS.push(nota); desenharNotas();
+        abrirNota(nota);
+      }).catch(function (e) { toast(msgErro(e), true); })
+      .then(function () { $('arquivoNota').value = ''; });
+  }
+
+  function abrirNota(n) {
+    notaAtual = n;
+    limparForm($('formNota'));
+    $('nNomeArq').textContent = n.nome;
+    $('nLink').href = n.link || '#';
+    $('nData').value = n.data || hojeIso();
+    $('nKm').value = vazio(n.km) ? '' : n.km;
+    $('nKm').placeholder = D ? kmf(D.carro.kmAtual) : '';
+    $('nOf').value = n.oficina || '';
+    $('nTotal').value = vazio(n.total) ? '' : Number(n.total).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    $('nOs').value = n.numOs || '';
+    $('nTexto').textContent = n.texto || '(nenhum texto lido)';
+    catsNota = (n.categorias || []).slice();
+    var anexar = n.anexarEm;
+    $('nModoBox').hidden = !anexar;
+    if (anexar) {
+      $('nModoAnexar').textContent = 'Anexar ao ' + anexar.id;
+      $('nAnexarDica').textContent = 'Já existe o serviço ' + anexar.id + ' de ' + dt(anexar.data) + (anexar.oficina ? ' (' + anexar.oficina + ')' : '') + ' sem nota ligada.';
+    }
+    modoNota(anexar ? 'anexar' : 'novo');
+    desenharCatsNota();
+    abrirSheet('sheetNota');
+  }
+
+  function modoNota(v) {
+    $('nModo').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
+    $('nCampos').hidden = v === 'anexar';
+  }
+
+  function desenharCatsNota() {
+    var valores = {};
+    $('nValores').querySelectorAll('input[data-cat]').forEach(function (i) { valores[i.getAttribute('data-cat')] = i.value; });
+    $('nCats').innerHTML = (D.categorias || []).map(function (c) {
+      var on = catsNota.indexOf(c) >= 0;
+      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-cat-nota="' + esc(c) + '" aria-pressed="' + on + '">' +
+        (on ? ico('check', 'sm') + ' ' : '') + esc(String(c).replace(/_/g, ' ')) + '</button>';
+    }).join('');
+    $('nValores').innerHTML = catsNota.length ? '<div class="rotulo" style="margin-top:12px">Valor de cada item (opcional; o que faltar para o total vira "Demais itens")</div>' +
+      catsNota.map(function (c) {
+        return '<div class="valor-cat"><span>' + esc(String(c).replace(/_/g, ' ')) + '</span><input data-cat="' + esc(c) + '" inputmode="decimal" placeholder="R$ 0,00" value="' + esc(valores[c] || '') + '" aria-label="Valor de ' + esc(c) + '"></div>';
+      }).join('') : '';
+  }
+
+  function salvarNota(ev) {
+    ev.preventDefault();
+    var err = $('nErro'), n = notaAtual;
+    if (!n) return;
+    var modo = $('nModo').querySelector('.on').getAttribute('data-v');
+    var d = { arquivoId: n.arquivoId, modo: n.anexarEm ? modo : 'novo', servicoId: n.anexarEm ? n.anexarEm.id : '', num_os: $('nOs').value.trim() };
+    if (d.modo === 'novo') {
+      if (!$('nData').value) { err.textContent = 'Informe a data.'; return; }
+      if (!(numBR($('nKm').value) > 0)) { err.textContent = 'Informe o km da nota.'; return; }
+      if (!catsNota.length && !(numBR($('nTotal').value) > 0)) { err.textContent = 'Marque o que foi feito ou informe o total.'; return; }
+      d.data = $('nData').value; d.km = $('nKm').value; d.oficina = $('nOf').value.trim(); d.total = $('nTotal').value;
+      d.pagamento = $('nPag').value.trim();
+      d.itens = catsNota.map(function (c) {
+        var i = $('nValores').querySelector('input[data-cat="' + c + '"]');
+        return { categoria: c, valor: i ? i.value : '' };
+      });
+    }
+    ocupado('Salvando a nota…', servidor('confirmarNota', [d])).then(function (id) {
+      NOTAS = NOTAS.filter(function (x) { return x.arquivoId !== n.arquivoId; });
+      return depoisDeSalvar(d.modo === 'anexar' ? 'Nota anexada ao ' + id : 'Serviço ' + id + ' registrado');
+    }).catch(function (e) { err.textContent = msgErro(e); });
+  }
+
+  function ignorarNotaAtual() {
+    var n = notaAtual; if (!n) return;
+    ocupado('Ignorando…', servidor('ignorarNota', [n.arquivoId])).then(function () {
+      NOTAS = NOTAS.filter(function (x) { return x.arquivoId !== n.arquivoId; });
+      desenharNotas(); fecharSheet(); toast('Nota ignorada');
+    }).catch(function (e) { $('nErro').textContent = msgErro(e); });
+  }
+
+  /* ------------------------------------------------------------------
+   * Navegação entre abas
+   * ------------------------------------------------------------------ */
+  function irPara(aba, filtro) {
+    if (filtro) { filtroAtual = filtro; if (D) desenharManutencao(); }
+    if (aba === abaAtual) { window.scrollTo({ top: 0, behavior: reduzMovimento ? 'auto' : 'smooth' }); return; }
+    abaAtual = aba;
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('ativa', v.id === 'v-' + aba); });
+    document.querySelectorAll('.tab').forEach(function (t) {
+      var on = t.getAttribute('data-ir') === aba;
+      t.classList.toggle('on', on); t.setAttribute('aria-selected', on);
+    });
+    window.scrollTo(0, 0);
+    if (D && aba === 'gastos') desenharGastos();       // refaz a animação do gráfico
+    if (D && aba === 'manutencao') animarBarras($('listaManut'));
+    vibrar();
+  }
+
+  /* ------------------------------------------------------------------
+   * Bottom sheets (formulários)
+   * ------------------------------------------------------------------ */
+  function abrirSheet(id) {
+    if (sheetAberto && sheetAberto !== id) $(sheetAberto).classList.remove('on');
+    sheetAberto = id;
+    var s = $(id);
+    s.style.transform = '';
+    s.classList.add('on');
+    $('veu').classList.add('on');
+    $('fab').classList.toggle('aberto', id === 'sheetNovo');
+    document.body.classList.add('travado');
+    s.querySelectorAll('.erro').forEach(function (e) { e.textContent = ''; });
+    // foca o primeiro campo sem abrir o teclado de cara no celular (só em telas largas)
+    if (window.innerWidth > 700) { var f = s.querySelector('input,select'); if (f) setTimeout(function () { f.focus(); }, 350); }
+  }
+  function fecharSheet() {
+    if (!sheetAberto) return;
+    var s = $(sheetAberto);
+    s.classList.remove('on'); s.style.transform = '';
+    $('veu').classList.remove('on');
+    $('fab').classList.remove('aberto');
+    document.body.classList.remove('travado');
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    sheetAberto = null;
+  }
+  /** Arrastar para baixo pela alça/cabeçalho fecha o sheet. */
+  function ativarArraste(s) {
+    var y0 = null, dy = 0;
+    function alvoOk(t) { return t.closest('.alca') || (t.closest('header') && !t.closest('button')); }
+    s.addEventListener('touchstart', function (e) { if (alvoOk(e.target)) { y0 = e.touches[0].clientY; dy = 0; s.style.transition = 'none'; } }, { passive: true });
+    s.addEventListener('touchmove', function (e) {
+      if (y0 === null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      s.style.transform = 'translateY(' + dy + 'px)';
+    }, { passive: true });
+    s.addEventListener('touchend', function () {
+      if (y0 === null) return;
+      s.style.transition = '';
+      if (dy > 90) fecharSheet(); else s.style.transform = '';
+      y0 = null;
+    });
+  }
+
+  function limparForm(form) {
+    form.querySelectorAll('input').forEach(function (i) {
+      if (i.type === 'checkbox') i.checked = false;
+      else if (i.type === 'date') i.value = '';
+      else i.value = '';
+    });
+  }
+
+  function abrirServico(cat) {
+    limparForm($('formServ'));
+    $('sData').value = hojeIso();
+    $('sKm').placeholder = D ? kmf(D.carro.kmAtual) : '';
+    if (cat) $('sCat').value = cat;
+    $('tServ').textContent = cat ? 'Registrar troca' : 'Registrar manutenção';
+    abrirSheet('sheetServ');
+  }
+  function abrirAbast() {
+    limparForm($('formAbast'));
+    $('aData').value = hojeIso();
+    $('aKm').placeholder = D ? kmf(D.carro.kmAtual) : '';
+    $('aCalc').innerHTML = '&nbsp;';
+    abrirSheet('sheetAbast');
+  }
+  /** Sem argumento: nova pendência. Com uma pendência: edita (e mostra Marcar como feita / Excluir). */
+  function abrirPend(p) {
+    limparForm($('formPend'));
+    resetExcluir();
+    var editando = !!p;
+    $('pId').value = editando ? p.id : '';
+    $('tPend').textContent = editando ? 'Editar pendência' : 'Nova pendência';
+    $('pSub').textContent = editando ? 'Mude o que precisar e toque em Salvar' : 'Avisa por data, por km ou pelos dois';
+    $('pExtra').hidden = !editando;
+    if (editando) {
+      $('pDesc').value = p.descricao || '';
+      $('pData').value = p.venceData || '';
+      $('pKm').value = vazio(p.venceKm) ? '' : p.venceKm;
+      $('pObs').value = p.obs || '';
+    }
+    abrirSheet('sheetPend');
+  }
+  function resetExcluir() {
+    clearTimeout(tExcluir);
+    var b = $('pExcluir');
+    b.classList.remove('confirmar');
+    b.querySelector('span').textContent = 'Excluir';
+  }
+  function abrirKm() { limparForm($('formKm')); $('kKm').placeholder = D ? kmf(D.carro.kmAtual) : ''; abrirSheet('sheetKm'); }
+
+  /** Prévia do valor que falta (litros × R$/L = total). */
+  function previaAbast() {
+    var l = numBR($('aL').value), p = numBR($('aPreco').value), t = numBR($('aT').value), txt = '&nbsp;';
+    if (l > 0 && p > 0 && isNaN(t)) txt = 'Total calculado: <b>' + brl(l * p) + '</b>';
+    else if (l > 0 && t > 0 && isNaN(p)) txt = 'Preço calculado: <b>' + brl(t / l) + '/L</b>';
+    else if (p > 0 && t > 0 && isNaN(l)) txt = 'Litros calculados: <b>' + dec(t / p, 2) + ' L</b>';
+    $('aCalc').innerHTML = txt;
+  }
+
+  /* ------------------------------------------------------------------
+   * Ações (gravações no servidor)
+   * ------------------------------------------------------------------ */
+  function salvarKm(valor, erroEl) {
+    var km = numBR(valor);
+    if (!(km > 0)) { erroEl ? (erroEl.textContent = 'Digite o km do painel.') : toast('Digite o km do painel.', true); return; }
+    if (D && km < Number(D.carro.kmAtual)) {
+      var m = 'Menor que o km registrado (' + kmf(D.carro.kmAtual) + ').';
+      erroEl ? (erroEl.textContent = m) : toast(m, true); return;
+    }
+    ocupado('Salvando quilometragem…', servidor('atualizarKm', [String(km)])).then(function () {
+      $('novoKm').value = '';
+      return depoisDeSalvar('Quilometragem atualizada');
+    }).catch(function (e) { erroEl ? (erroEl.textContent = msgErro(e)) : toast(msgErro(e), true); });
+  }
+
+  function salvarServico(ev) {
+    ev.preventDefault();
+    var err = $('sErro');
+    if (!$('sData').value) { err.textContent = 'Informe a data.'; return; }
+    if (!(numBR($('sKm').value) > 0)) { err.textContent = 'Informe o km.'; return; }
+    var dados = { categoria: $('sCat').value, descricao: $('sDesc').value.trim(), data: $('sData').value, km: $('sKm').value,
+      valor: $('sValor').value, valor_mo: $('sMo').value, oficina: $('sOf').value.trim() };
+    ocupado('Registrando manutenção…', servidor('registrarManutencaoRapida', [dados]))
+      .then(function (id) { return depoisDeSalvar('Manutenção registrada' + (id ? ' (' + id + ')' : '')); })
+      .catch(function (e) { err.textContent = msgErro(e); });
+  }
+
+  function salvarAbastecimento(ev) {
+    ev.preventDefault();
+    var err = $('aErro');
+    var l = numBR($('aL').value), p = numBR($('aPreco').value), t = numBR($('aT').value);
+    var preenchidos = [l, p, t].filter(function (v) { return v > 0; }).length;
+    if (!$('aData').value) { err.textContent = 'Informe a data.'; return; }
+    if (preenchidos < 2) { err.textContent = 'Preencha pelo menos 2 de: litros, R$/litro e total.'; return; }
+    var comb = $('aComb').querySelector('.on');
+    var dados = { data: $('aData').value, km: $('aKm').value, litros: $('aL').value, preco_litro: $('aPreco').value, total: $('aT').value,
+      posto: $('aP').value.trim(), tanque_cheio: $('aCheio').checked, combustivel: comb ? comb.getAttribute('data-v') : 'Gasolina' };
+    ocupado('Registrando abastecimento…', servidor('registrarAbastecimento', [dados]))
+      .then(function () { return depoisDeSalvar('Abastecimento registrado'); })
+      .catch(function (e) { err.textContent = msgErro(e); });
+  }
+
+  function salvarPendencia(ev) {
+    ev.preventDefault();
+    var err = $('pErro');
+    if (!$('pDesc').value.trim()) { err.textContent = 'Descreva a pendência.'; return; }
+    if ($('pKm').value.trim() && !(numBR($('pKm').value) > 0)) { err.textContent = 'km inválido.'; return; }
+    var id = $('pId').value;
+    var dados = { id: id, descricao: $('pDesc').value.trim(), data: $('pData').value, km: $('pKm').value.trim(), obs: $('pObs').value.trim() };
+    ocupado('Salvando pendência…', servidor(id ? 'editarPendencia' : 'adicionarPendencia', [dados]))
+      .then(function () { return depoisDeSalvar(id ? 'Pendência atualizada' : 'Pendência criada'); })
+      .catch(function (e) { err.textContent = msgErro(e); });
+  }
+
+  /** Primeiro toque arma, segundo toque (em até 4 s) exclui. */
+  function excluirPendenciaAtual(btn) {
+    var id = $('pId').value;
+    if (!id) return;
+    if (!btn.classList.contains('confirmar')) {
+      btn.classList.add('confirmar');
+      btn.querySelector('span').textContent = 'Tocar de novo para excluir';
+      vibrar();
+      clearTimeout(tExcluir);
+      tExcluir = setTimeout(resetExcluir, 4000);
+      return;
+    }
+    resetExcluir();
+    ocupado('Excluindo…', servidor('excluirPendencia', [id]))
+      .then(function () { return depoisDeSalvar('Pendência excluída'); })
+      .catch(function (e) { $('pErro').textContent = msgErro(e); });
+  }
+
+  function pendenciaFeitaForm() {
+    var id = $('pId').value;
+    if (!id) return;
+    ocupado('Concluindo…', servidor('marcarPendenciaFeita', [id]))
+      .then(function () { return depoisDeSalvar('Pendência concluída'); })
+      .catch(function (e) { $('pErro').textContent = msgErro(e); });
+  }
+
+  function pendenciaFeita(btn) {
+    var id = btn.getAttribute('data-id');
+    btn.classList.add('feito'); btn.disabled = true; vibrar();
+    servidor('marcarPendenciaFeita', [id]).then(function () {
+      var item = btn.closest('.item');
+      if (item) { item.style.transition = 'opacity .3s, transform .3s'; item.style.opacity = '0'; item.style.transform = 'translateX(20px)'; }
+      setTimeout(function () { depoisDeSalvar('Pendência concluída'); }, 280);
+    }).catch(function (e) { btn.classList.remove('feito'); btn.disabled = false; toast(msgErro(e), true); });
+  }
+
+  function salvarKmAbast(form) {
+    var id = form.getAttribute('data-form-km-abast'), inp = form.querySelector('input');
+    if (!(numBR(inp.value) > 0)) { inp.focus(); return; }
+    ocupado('Salvando km…', servidor('salvarKmAbastecimento', [id, inp.value]))
+      .then(function () { return depoisDeSalvar('km do abastecimento salvo'); })
+      .catch(function (e) { toast(msgErro(e), true); });
+  }
+
+  function importar() {
+    ocupado('Importando recibos…', servidor('importarAgoraApp')).then(function (r) {
+      r = r || {};
+      var txt = (r.shellbox || 0) + ' abastecimento(s) e ' + (r.extratos || 0) + ' gasto(s) novos';
+      if (r.erros && r.erros.length) toast('Importação com erro: ' + r.erros.join('; '), true); else toast(txt);
+      return carregar();
+    }).catch(function (e) { toast(msgErro(e), true); });
+  }
+
+  /* ------------------------------------------------------------------
+   * Eventos (delegação: um ouvinte para a página toda)
+   * ------------------------------------------------------------------ */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var el;
+    if ((el = t.closest('[data-fechar]'))) { fecharSheet(); return; }
+    if ((el = t.closest('[data-cat-nota]'))) {
+      var c = el.getAttribute('data-cat-nota'), k = catsNota.indexOf(c);
+      if (k >= 0) catsNota.splice(k, 1); else catsNota.push(c);
+      desenharCatsNota(); vibrar(); return;
+    }
+    if ((el = t.closest('#nModo button'))) { modoNota(el.getAttribute('data-v')); return; }
+    if ((el = t.closest('[data-filtro-lista]'))) { filtroAtual = el.getAttribute('data-filtro-lista'); desenharManutencao(); vibrar(); return; }
+    if ((el = t.closest('[data-mes]'))) { mesSel = Number(el.getAttribute('data-mes')); desenharGastosSelecao(); vibrar(); return; }
+    if ((el = t.closest('[data-filtro]'))) { irPara('manutencao', el.getAttribute('data-filtro')); return; }
+    if ((el = t.closest('[data-acao]'))) {
+      var a = el.getAttribute('data-acao');
+      if (a === 'recarregar') { if (primeiraCarga) { location.reload(); } else { carregar(); } }
+      else if (a === 'menu-novo') { if (sheetAberto === 'sheetNovo') fecharSheet(); else { abrirSheet('sheetNovo'); vibrar(); } }
+      else if (a === 'novo-abastecimento') abrirAbast();
+      else if (a === 'novo-servico') abrirServico();
+      else if (a === 'nova-pendencia') abrirPend();
+      else if (a === 'editar-pendencia') { var pe = PEND[el.getAttribute('data-id')]; if (pe) abrirPend(pe); }
+      else if (a === 'excluir-pendencia') excluirPendenciaAtual(el);
+      else if (a === 'pendencia-feita-form') pendenciaFeitaForm();
+      else if (a === 'novo-km') abrirKm();
+      else if (a === 'fiz-troca') abrirServico(el.getAttribute('data-cat'));
+      else if (a === 'pendencia-feita') pendenciaFeita(el);
+      else if (a === 'importar') importar();
+      else if (a === 'enviar-nota') $('arquivoNota').click();
+      else if (a === 'buscar-notas') { fecharSheet(); buscarNotasAgora(); }
+      else if (a === 'revisar-nota') abrirNota(NOTAS[Number(el.getAttribute('data-i'))]);
+      else if (a === 'ignorar-nota') ignorarNotaAtual();
+      return;
+    }
+    if ((el = t.closest('[data-ir]'))) { irPara(el.getAttribute('data-ir'), el.getAttribute('data-filtro-ir')); return; }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') fecharSheet();
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('article[role=button], div[role=button]')) { e.preventDefault(); e.target.click(); }
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f.hasAttribute('data-form-km-abast')) { e.preventDefault(); salvarKmAbast(f); }
+  });
+
+  function desenharGastosSelecao() {
+    document.querySelectorAll('#grafico .col').forEach(function (c, i) { c.classList.toggle('sel', i === mesSel); });
+    document.querySelectorAll('#meses span').forEach(function (c, i) { c.classList.toggle('sel', i === mesSel); });
+    desenharDetalheMes();
+  }
+
+  $('veu').addEventListener('click', fecharSheet);
+  $('formKmHero').addEventListener('submit', function (e) { e.preventDefault(); salvarKm($('novoKm').value, null); });
+  $('formKm').addEventListener('submit', function (e) { e.preventDefault(); salvarKm($('kKm').value, $('kErro')); });
+  $('formServ').addEventListener('submit', salvarServico);
+  $('formAbast').addEventListener('submit', salvarAbastecimento);
+  $('formPend').addEventListener('submit', salvarPendencia);
+  $('formNota').addEventListener('submit', salvarNota);
+  $('arquivoNota').addEventListener('change', function () { enviarArquivoNota(this.files && this.files[0]); });
+  ['aL', 'aPreco', 'aT'].forEach(function (id) { $(id).addEventListener('input', previaAbast); });
+  $('aComb').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+  });
+  document.querySelectorAll('.sheet').forEach(ativarArraste);
+  window.addEventListener('scroll', function () { $('appbar').classList.toggle('rolou', window.scrollY > 4); }, { passive: true });
+
+  /* ------------------------------------------------------------------
+   * Partida
+   * ------------------------------------------------------------------ */
+  iniciarFrases();
+  carregar();
+})();
+</script>

@@ -1,34 +1,47 @@
 # Pit Stop
 
-Central de manutenção do carro (Renault Clio): serviços, lembretes por km/data,
-combustível e gastos. O app roda no Google Apps Script, ligado a uma planilha do Google Sheets.
+App pessoal de manutenção do carro (Renault Clio): serviços, lembretes por km/data, notas de
+serviço, combustível e gastos. O app roda no **Google Apps Script**, ligado à planilha
+"Clio - Manutenção" no Google Drive.
 
-Este repositório guarda só a **página de atalho** usada para pôr o app na tela inicial do
-celular com o ícone do carro verde. O código do Apps Script fica no próprio projeto do Google.
+Página de abertura (instalável no celular): https://w4llolv.github.io/pit-stop/
 
-## Pasta `docs/`: atalho da tela inicial
+Este repositório guarda o **código completo e mais atual** do app. Sempre que uma versão nova
+é enviada para colar no Apps Script, a pasta `apps-script/` daqui é atualizada junto.
 
-O Apps Script entrega o app dentro de um iframe do Google e não permite `manifest` nem
-`apple-touch-icon` na página de fora. Esta página pequena (publicada pelo GitHub Pages)
-tem o ícone e o manifest e só redireciona para o app.
+![Pit Stop no celular](imagens/preview.png)
 
-- `docs/index.html`: página do atalho. A única configuração é `APP_URL` (URL `/exec` do app).
-- `docs/manifest.webmanifest`: nome, cores e ícones para o Android.
-- `docs/icones/`: ícone em PNG (32, 180, 192, 512) e SVG.
+## Pastas
 
-A pasta se chama `docs` porque o GitHub Pages só publica a raiz ou `/docs`.
+| Caminho | Para que serve |
+|---|---|
+| `apps-script/` | Código do app, igual ao que está no projeto do Apps Script (`Code.gs`, `Notas.gs`, `Index`, `Styles`, `Scripts`, `Icones`). |
+| `apps-script/LEIA-ME.md` | Como atualizar o Apps Script com esta versão. |
+| `docs/` | Página de abertura publicada pelo GitHub Pages (é o que o celular instala). |
+| `docs/index.html` | Ícone, nome, subtítulo, botão "Abrir aplicativo" (link `/exec` do Apps Script) e versão. |
+| `docs/manifest.webmanifest` | Nome, cores e ícones do app instalado (`display: standalone`). |
+| `docs/service-worker.js` | Guarda a página de abertura em cache. O app continua precisando de internet. |
+| `docs/icones/` | Ícone em PNG (32, 180, 192, 512; as versões "quadrado" são as *maskable* do Android) e SVG. |
+| `imagens/` | Imagens do README. |
+| `CHANGELOG.md` | O que mudou em cada versão. |
 
-### Publicar
+A página fica em `docs/` porque o GitHub Pages publica a raiz ou `/docs`
+(Settings > Pages > Deploy from a branch > `main` / `/docs`).
 
-Settings > Pages > Build and deployment > Deploy from a branch > `main` / `/docs` > Save.
-O endereço fica `https://<usuario>.github.io/pit-stop/`.
+## Instalar no celular
 
-### Instalar no celular
+Abra https://w4llolv.github.io/pit-stop/ no celular:
 
-Abra o endereço acima no celular e:
+- **Android (Chrome):** ⋮ > **Instalar app** (ou o aviso "Instalar" que aparece embaixo).
+- **iPhone (Safari):** Compartilhar > **Adicionar à Tela de Início**.
 
-- **iPhone (Safari):** Compartilhar > Adicionar à Tela de Início.
-- **Android (Chrome):** ⋮ > Adicionar à tela inicial.
+O app pede login na conta Google do dono (implantação "Somente eu"), então o link não dá acesso
+a mais ninguém. Os IDs de planilha e pastas no código também só abrem com esse login.
 
-O ícone abre o app direto. O app exige login na conta Google do dono ("Somente eu"),
-então o link aqui não dá acesso a ninguém mais.
+## Manutenção do repositório
+
+- Se a implantação do Apps Script mudar de endereço, troque o `href` do botão em `docs/index.html`.
+- Ao mudar qualquer arquivo de `docs/`, suba o número em `CACHE_NAME` no `docs/service-worker.js`
+  para os celulares baixarem a versão nova.
+- A versão aparece em três lugares e anda junto: `VERSAO_APP` no `Code.gs`, o rodapé de
+  `docs/index.html` e o `CHANGELOG.md`.
