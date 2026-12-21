@@ -1,5 +1,13 @@
 # Versões
 
+## 3.3.1 (21/12/2026)
+- Correção: a 3.3.0 escrevia as fórmulas dos itens novos do Plano com vírgula, e a planilha (em
+  português) usa ponto e vírgula. As 7 linhas ficaram com "#ERROR!" e o app parou de abrir
+  ("Cannot read properties of null (reading 'carro')"). As fórmulas já foram consertadas na planilha.
+- Agora as linhas novas copiam as fórmulas da linha 2 (funciona em qualquer idioma), e o app
+  conserta sozinho, uma vez, linhas do Plano com erro.
+- Uma célula com erro no Plano não trava mais o app: ela é lida como vazia.
+
 ## 3.3.0 (21/12/2026)
 - Botão "Contatar mecânico": o telefone fica numa linha só ("WhatsApp · (11) 94713-9595").
 - Mensagem do WhatsApp no modelo do Wallace: "Olá! Bom dia!" (boa tarde/boa noite pelo horário),

@@ -15,10 +15,13 @@
  * V3.3 (21/12/2026): mensagem do WhatsApp no modelo do Wallace (saudação, carro, itens vencidos
  * com contexto), plano de manutenção preventiva revisado (7 itens novos, coluna texto_mecanico
  * no Plano) e itens "sem registro" aparecem como "Verificar".
+ * V3.3.1: as fórmulas das linhas novas do Plano são copiadas da linha 2 (a planilha está em
+ * português e não aceitava fórmula escrita com vírgula), conserto automático de linhas com erro
+ * e o app não trava mais se alguma célula do Plano tiver erro.
  * Código completo e sempre atualizado: https://github.com/w4llolv/pit-stop (pasta apps-script/).
  */
 
-var VERSAO_APP = '3.3.0';
+var VERSAO_APP = '3.3.1';
 
 var SHEET_ID = '1r2lSuqpqIFoYYYtVQjjCM4EwOz0kRs9-X2iPtQxY_bw';
 // Recibos do Shell Box: marcador do Gmail (o "/" e espaços viram "-") e remetente
@@ -812,22 +815,40 @@ var PLANO_OBS_33 = {
   oleo_motor: 'Fabricante: 15 mil km ou 1 ano. Aqui fica 10 mil km pela idade e pela quilometragem do motor.'
 };
 
-function formulasPlano_(r) {
-  return ['=IF(COUNTIF(Itens!F:F,A' + r + ')=0,"",MAXIFS(Itens!B:B,Itens!F:F,A' + r + '))',
-    '=IF(COUNTIF(Itens!F:F,A' + r + ')=0,"",MAXIFS(Itens!C:C,Itens!F:F,A' + r + '))',
-    '=IF(OR(E' + r + '="",D' + r + '=""),"",EDATE(E' + r + ',D' + r + '))',
-    '=IF(OR(F' + r + '="",C' + r + '=""),"",F' + r + '+C' + r + ')',
-    '=IF(H' + r + '="","",H' + r + '-Carro!$B$10)',
-    '=IF(G' + r + '="","",G' + r + '-TODAY())',
-    '=IF(I' + r + '="","",ROUND(I' + r + '/Carro!$B$12,0))',
-    '=IF(AND(J' + r + '="",K' + r + '=""),"",IF(K' + r + '="","tempo",IF(J' + r + '="","km",IF(J' + r + '<=K' + r + ',"tempo","km"))))',
-    '=IF(L' + r + '="","",TODAY()+MIN(J' + r + ',K' + r + '))',
-    '=IF(L' + r + '="","",IF(MIN(J' + r + ',K' + r + ')<0,"VENCIDO",IF(OR(MIN(J' + r + ',K' + r + ')<=Carro!$B$14,AND(ISNUMBER(I' + r + '),I' + r + '<=Carro!$B$13)),"EM BREVE","OK")))'];
+/**
+ * Copia as fórmulas (E a N) da linha 2 do Plano para outra linha, com as referências ajustadas.
+ * Copiar em vez de escrever o texto da fórmula funciona em qualquer idioma da planilha
+ * (em português o separador é ";" e uma fórmula com "," dá erro de análise).
+ */
+function copiarFormulasPlano_(pl, linha) {
+  pl.getRange(2, 5, 1, 10).copyTo(pl.getRange(linha, 5, 1, 10));
+}
+
+/** Refaz as fórmulas das linhas do Plano que estão com erro (ex.: as criadas pela 3.3.0). */
+function consertarPlano_() {
+  var pl = aba_(ABAS.plano);
+  if (!pl || pl.getLastRow() < 3) return 0;
+  var n = pl.getLastRow() - 1;
+  var cat = pl.getRange(2, 1, n, 1).getValues(), disp = pl.getRange(2, 5, n, 10).getDisplayValues();
+  var feitos = 0;
+  for (var i = 1; i < n; i++) {   // i = 0 é a linha 2, a referência
+    if (!cat[i][0]) continue;
+    if (disp[i].some(function (v) { return /^#/.test(String(v)); })) { copiarFormulasPlano_(pl, i + 2); feitos++; }
+  }
+  return feitos;
 }
 
 /** Aplica a revisão do plano uma vez só (pode rodar de novo sem duplicar nada). */
 function planoPreventivo33_() {
   var props = PropertiesService.getDocumentProperties();
+  if (!props.getProperty('plano331')) {
+    try {
+      var c = consertarPlano_();
+      props.setProperty('plano331', JSON.stringify({ quando: new Date().toISOString(), consertadas: c }));
+    } catch (e) {
+      console.warn('Conserto do plano falhou: ' + e.message);
+    }
+  }
   if (props.getProperty('plano33')) return;
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(20000)) return;
@@ -868,9 +889,9 @@ function aplicarPlano33_() {
     if (existe[n[0]]) return;
     var linha = pl.getLastRow() + 1;
     pl.getRange(linha, 1, 1, 4).setValues([[n[0], n[1], n[2], n[3]]]);
-    pl.getRange(linha, 5, 1, 10).setFormulas([formulasPlano_(linha)]);
+    copiarFormulasPlano_(pl, linha);
     pl.getRange(linha, 15, 1, 2).setValues([[n[4], n[5]]]);
-    pl.getRange(2, 1, 1, 16).copyFormatToRange(pl, 1, 16, linha, linha);
+    pl.getRange(2, 1, 1, 4).copyFormatToRange(pl, 1, 4, linha, linha);
     existe[n[0]] = linha; feito.linhas++;
   });
   Object.keys(PLANO_TEXTOS_33).forEach(function (c) {
@@ -899,6 +920,8 @@ function getDashboard() {
 
   // Manutenções do plano, com % do intervalo já usado
   var alertas = linhas_(ABAS.plano, 16).filter(function (r) { return r[0]; }).map(function (r) {
+    // célula com erro (#REF!, #ERROR!...) vira vazia: um erro na planilha não pode travar o app
+    r = r.map(function (c) { return typeof c === 'string' && /^#[A-Z\/0!?]+/.test(c) ? '' : c; });
     var semRegistro = !(r[4] instanceof Date) && r[5] === '';
     var pctKm = (r[2] && r[5] !== '') ? (kmAtual - r[5]) / r[2] : null;
     var pctT = (r[3] && r[4] instanceof Date) ? (hoje - r[4]) / (r[3] * 30.4375 * 86400000) : null;
@@ -910,7 +933,7 @@ function getDashboard() {
       categoria: r[0], nome: r[1], intervaloKm: r[2], intervaloMeses: r[3],
       ultimaData: iso_(r[4]), ultimoKm: r[5], proximaData: iso_(r[6]), proximoKm: r[7],
       kmRestantes: r[8], dias: dias.length ? Math.min.apply(null, dias) : null, vencePor: r[11],
-      dataPrevista: iso_(r[12]), status: semRegistro ? 'SEM REGISTRO' : (r[13] || 'OK'), pct: Math.round(pct * 100), obs: r[14],
+      dataPrevista: iso_(r[12]), status: semRegistro ? 'SEM REGISTRO' : (r[13] || 'OK'), pct: isFinite(pct) ? Math.round(pct * 100) : 0, obs: r[14],
       semRegistro: semRegistro, textoMecanico: r[15] || ''
     };
   }).sort(function (a, b) {
