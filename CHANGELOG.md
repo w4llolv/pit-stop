@@ -1,5 +1,12 @@
 # Versões
 
+## 3.4.1 (21/12/2026)
+- Bateria: o item do plano virou "Bateria (troca)", a cada 3 anos (bateria dura de 2 a 4); a partir de
+  2 anos vale pedir teste de carga. Antes era "Teste da bateria" anual e acusava vencido. Já ajustado na planilha.
+- Correção: manutenção registrada pelo app gravava o total do serviço e do item com "#ERROR!"
+  (fórmula com vírgula numa planilha em português). Agora o app usa o separador do idioma da planilha
+  e copia o formato (data, R$) da linha de cima. O S11 (bateria) já foi corrigido na planilha.
+
 ## 3.4.0 (21/12/2026)
 - km opcional ao registrar manutenção ("Fiz essa troca" e "+ Manutenção"), ao revisar nota de serviço
   e no formulário do menu da planilha. Serviço antigo sem km anotado pode ser lançado só com a data.

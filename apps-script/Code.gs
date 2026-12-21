@@ -20,10 +20,12 @@
  * e o app não trava mais se alguma célula do Plano tiver erro.
  * V3.4: km opcional ao registrar manutenção ou nota (serviços antigos sem km anotado). Sem km,
  * o plano conta aquele item só pelo tempo (Plano!F pega o km do registro mais recente, não um antigo).
+ * V3.4.1: fórmulas gravadas pelo app usam o separador do idioma da planilha (";" em português);
+ * antes o total do serviço e do item saíam com #ERROR!. Bateria: troca a cada 3 anos.
  * Código completo e sempre atualizado: https://github.com/w4llolv/pit-stop (pasta apps-script/).
  */
 
-var VERSAO_APP = '3.4.0';
+var VERSAO_APP = '3.4.1';
 
 var SHEET_ID = '1r2lSuqpqIFoYYYtVQjjCM4EwOz0kRs9-X2iPtQxY_bw';
 // Recibos do Shell Box: marcador do Gmail (o "/" e espaços viram "-") e remetente
@@ -92,6 +94,22 @@ function proximoId_(sheet, prefixo) {
   return prefixo + (p.length < 2 ? '0' + p : p);
 }
 
+/**
+ * Separador de argumentos das fórmulas no idioma da planilha: ";" onde a vírgula é decimal
+ * (português, espanhol, francês...), "," no inglês. Uma fórmula com o separador errado dá #ERROR!.
+ */
+var SEP_CACHE_ = null;
+function sep_() {
+  if (SEP_CACHE_) return SEP_CACHE_;
+  var loc = String(ss_().getSpreadsheetLocale() || 'en_US');
+  // idiomas com ponto decimal (usam ","); o resto, como pt_BR, usa ";"
+  var pontoDecimal = /^(en|ja|zh|ko|th|he|iw|hi|ms|fil|tl|ga|cy|mt)(_|$)/i.test(loc) || /^es_(MX|US|PR|DO|GT|HN|NI|PA|PE|SV)$/i.test(loc);
+  SEP_CACHE_ = pontoDecimal ? ',' : ';';
+  return SEP_CACHE_;
+}
+/** Escreve a fórmula com "," e troca pelo separador da planilha (as fórmulas daqui não têm texto com vírgula). */
+function f_(formula) { return sep_() === ',' ? formula : formula.replace(/,/g, sep_()); }
+
 function parseData_(s) {
   // aceita "aaaa-mm-dd" (input date do HTML) ou "dd/mm/aaaa"
   if (s instanceof Date) return s;
@@ -134,15 +152,18 @@ function registrarServico(dados) {
     var data = parseData_(dados.data), km = num_(dados.km);
     var linhaS = sv.getLastRow() + 1;
     sv.getRange(linhaS, 1, 1, 9).setValues([[id, data, km, dados.oficina || '', dados.num_os || '',
-      '=SUMIFS(Itens!I:I,Itens!A:A,A' + linhaS + ')', dados.pagamento || '', dados.link || '', dados.obs || '']]);
+      f_('=SUMIFS(Itens!I:I,Itens!A:A,A' + linhaS + ')'), dados.pagamento || '', dados.link || '', dados.obs || '']]);
     var linhaI = it.getLastRow() + 1;
     var rows = dados.itens.map(function (x, k) {
       var r = linhaI + k;
       return [id, data, km, x.tipo || 'peça', x.descricao, x.categoria || 'outros', num_(x.qtd) || 1,
-        num_(x.valor_unit) || 0, '=ROUND(G' + r + '*H' + r + ',2)', num_(x.garantia_meses),
-        '=IF(J' + r + '="","",EDATE(B' + r + ',J' + r + '))', x.obs || ''];
+        num_(x.valor_unit) || 0, f_('=ROUND(G' + r + '*H' + r + ',2)'), num_(x.garantia_meses),
+        f_('=IF(J' + r + '="","",EDATE(B' + r + ',J' + r + '))'), x.obs || ''];
     });
     it.getRange(linhaI, 1, rows.length, 12).setValues(rows);
+    // mesmo formato (data, R$) das linhas de cima
+    if (linhaS > 2) sv.getRange(linhaS - 1, 1, 1, 9).copyFormatToRange(sv, 1, 9, linhaS, linhaS);
+    if (linhaI > 2) it.getRange(linhaI - 1, 1, 1, 12).copyFormatToRange(it, 1, 12, linhaI, linhaI + rows.length - 1);
     limparTextoMecanico_(dados.itens.map(function (x) { return x.categoria; }));
     return id;
   } finally {
@@ -802,7 +823,7 @@ var PLANO_NOVOS_33 = [
     'Fabricante: 30 mil km. Nenhuma troca nas notas desde 2023: pedir para verificar.', ''],
   ['correia_acessorios', 'Correia de acessórios (alternador) e tensor', 60000, 48,
     'Costuma ir junto com o kit da correia dentada. Confirmar se foi trocada em 17/11/2023.', ''],
-  ['bateria', 'Teste da bateria', '', 12, 'Testar uma vez por ano. Bateria dura em média 2 a 4 anos.', ''],
+  ['bateria', 'Bateria (troca)', '', 36, 'Bateria dura em média 2 a 4 anos: aqui conta 3 anos desde a última troca. A partir de 2 anos, peça um teste de carga nas revisões.', ''],
   ['suspensao', 'Revisão da suspensão e da direção (amortecedores, bieletas, pivôs, terminais)', 20000, 12,
     'Carro com mais de 190 mil km: inspeção anual.', ''],
   ['ar_condicionado', 'Ar-condicionado (higienização e filtro de cabine)', 15000, 12,

@@ -1,4 +1,4 @@
-# Atualizar o Apps Script (versão 3.4.0)
+# Atualizar o Apps Script (versão 3.4.1)
 
 O código completo do app está nesta pasta. Para atualizar:
 
