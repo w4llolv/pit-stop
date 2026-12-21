@@ -12,10 +12,13 @@
  * V3.2 (21/12/2026): editar e excluir pendências, botão "Contatar mecânico" (WhatsApp),
  * importação do Shell Box sem duplicar (trava durante toda a importação) e limpeza das
  * duplicatas que já existiam (sozinha na primeira abertura e pelo menu).
+ * V3.3 (21/12/2026): mensagem do WhatsApp no modelo do Wallace (saudação, carro, itens vencidos
+ * com contexto), plano de manutenção preventiva revisado (7 itens novos, coluna texto_mecanico
+ * no Plano) e itens "sem registro" aparecem como "Verificar".
  * Código completo e sempre atualizado: https://github.com/w4llolv/pit-stop (pasta apps-script/).
  */
 
-var VERSAO_APP = '3.2.0';
+var VERSAO_APP = '3.3.0';
 
 var SHEET_ID = '1r2lSuqpqIFoYYYtVQjjCM4EwOz0kRs9-X2iPtQxY_bw';
 // Recibos do Shell Box: marcador do Gmail (o "/" e espaços viram "-") e remetente
@@ -135,10 +138,24 @@ function registrarServico(dados) {
         '=IF(J' + r + '="","",EDATE(B' + r + ',J' + r + '))', x.obs || ''];
     });
     it.getRange(linhaI, 1, rows.length, 12).setValues(rows);
+    limparTextoMecanico_(dados.itens.map(function (x) { return x.categoria; }));
     return id;
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * O texto para o mecânico (Plano, coluna P) traz contexto da situação de agora. Depois que o item
+ * é feito, ele fica velho: apaga, e o app volta a montar o texto sozinho (nome + última vez).
+ */
+function limparTextoMecanico_(categorias) {
+  var pl = aba_(ABAS.plano);
+  if (!pl || pl.getLastRow() < 2) return;
+  var v = pl.getRange(2, 1, pl.getLastRow() - 1, 16).getValues();
+  v.forEach(function (r, i) {
+    if (r[15] && categorias.indexOf(r[0]) >= 0) pl.getRange(i + 2, 16).setValue('');
+  });
 }
 
 /* ---------------- Abastecimentos ---------------- */
@@ -739,6 +756,7 @@ function include(nome) {
 function doGet() {
   garantirEstrutura();
   limpezaUnica_();
+  planoPreventivo33_();
   var out = HtmlService.createTemplateFromFile('Index').evaluate()
     .setTitle('Pit Stop')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
@@ -764,6 +782,104 @@ function limpezaUnica_() {
   }
 }
 
+/* ---------------- V3.3: plano preventivo revisado ---------------- */
+
+// Itens novos do Plano. intervalo vazio = não conta por km. Fontes: plano do fabricante para o
+// Clio 1.6 16v (velas 30 mil km, correia dentada 60 mil km) e boas práticas para carro com 190 mil km+.
+var PLANO_NOVOS_33 = [
+  ['fluido_direcao', 'Fluido da direção hidráulica', 40000, 24,
+    'Boa prática (o manual não fixa prazo): conferir o nível em toda revisão e trocar a cada 2 anos ou 40 mil km. Fluido velho escurece e desgasta a bomba. O registro de 07/06/2023 foi só completar 0,5 L.',
+    'Verificar/Trocar fluido da direção hidráulica (não lembro quando foi visto da última vez; o último registro que tenho é de 06/2023, quando completaram 0,5 L)'],
+  ['freios', 'Revisão dos freios (pastilhas, discos e tambores)', 10000, 12,
+    'Inspeção anual. A troca das peças depende do desgaste que a oficina medir.',
+    'Revisão dos freios: pastilhas, discos e tambores (a última foi em 11/2024, quando trocaram tambor e cilindro de roda)'],
+  ['velas', 'Velas de ignição', 30000, 36,
+    'Fabricante: 30 mil km. Nenhuma troca nas notas desde 2023: pedir para verificar.', ''],
+  ['correia_acessorios', 'Correia de acessórios (alternador) e tensor', 60000, 48,
+    'Costuma ir junto com o kit da correia dentada. Confirmar se foi trocada em 17/11/2023.', ''],
+  ['bateria', 'Teste da bateria', '', 12, 'Testar uma vez por ano. Bateria dura em média 2 a 4 anos.', ''],
+  ['suspensao', 'Revisão da suspensão e da direção (amortecedores, bieletas, pivôs, terminais)', 20000, 12,
+    'Carro com mais de 190 mil km: inspeção anual.', ''],
+  ['ar_condicionado', 'Ar-condicionado (higienização e filtro de cabine)', 15000, 12,
+    'Uma vez por ano. Ligado à pendência "Manutenção do ar-condicionado".', '']
+];
+var PLANO_TEXTOS_33 = {
+  alinhamento: 'Alinhamento dos pneus (troquei os 4 recentemente no MercadoCar, mas só fiz o balanceamento)',
+  fluido_freio: 'Troca do fluido de freio + ajustes necessários nessa troca'
+};
+var PLANO_OBS_33 = {
+  correia_dentada: '60 mil km é o intervalo do fabricante para o motor 1.6 16v; os 4 anos são margem pela idade da borracha.',
+  oleo_motor: 'Fabricante: 15 mil km ou 1 ano. Aqui fica 10 mil km pela idade e pela quilometragem do motor.'
+};
+
+function formulasPlano_(r) {
+  return ['=IF(COUNTIF(Itens!F:F,A' + r + ')=0,"",MAXIFS(Itens!B:B,Itens!F:F,A' + r + '))',
+    '=IF(COUNTIF(Itens!F:F,A' + r + ')=0,"",MAXIFS(Itens!C:C,Itens!F:F,A' + r + '))',
+    '=IF(OR(E' + r + '="",D' + r + '=""),"",EDATE(E' + r + ',D' + r + '))',
+    '=IF(OR(F' + r + '="",C' + r + '=""),"",F' + r + '+C' + r + ')',
+    '=IF(H' + r + '="","",H' + r + '-Carro!$B$10)',
+    '=IF(G' + r + '="","",G' + r + '-TODAY())',
+    '=IF(I' + r + '="","",ROUND(I' + r + '/Carro!$B$12,0))',
+    '=IF(AND(J' + r + '="",K' + r + '=""),"",IF(K' + r + '="","tempo",IF(J' + r + '="","km",IF(J' + r + '<=K' + r + ',"tempo","km"))))',
+    '=IF(L' + r + '="","",TODAY()+MIN(J' + r + ',K' + r + '))',
+    '=IF(L' + r + '="","",IF(MIN(J' + r + ',K' + r + ')<0,"VENCIDO",IF(OR(MIN(J' + r + ',K' + r + ')<=Carro!$B$14,AND(ISNUMBER(I' + r + '),I' + r + '<=Carro!$B$13)),"EM BREVE","OK")))'];
+}
+
+/** Aplica a revisão do plano uma vez só (pode rodar de novo sem duplicar nada). */
+function planoPreventivo33_() {
+  var props = PropertiesService.getDocumentProperties();
+  if (props.getProperty('plano33')) return;
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(20000)) return;
+  try {
+    var r = aplicarPlano33_();
+    props.setProperty('plano33', JSON.stringify({ quando: new Date().toISOString(), r: r }));
+  } catch (e) {
+    console.warn('Revisão do plano falhou: ' + e.message);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function aplicarPlano33_() {
+  var pl = aba_(ABAS.plano), li = aba_(ABAS.listas), it = aba_(ABAS.itens);
+  var feito = { categorias: 0, linhas: 0, itens: 0 };
+  // 1) categorias novas na aba Listas
+  var cats = li.getRange('A2:A').getValues().map(function (r) { return r[0]; }).filter(String);
+  PLANO_NOVOS_33.forEach(function (n) {
+    if (cats.indexOf(n[0]) < 0) { li.getRange(li.getLastRow() + 1, 1).setValue(n[0]); cats.push(n[0]); feito.categorias++; }
+  });
+  // 2) o fluido da direção de 07/06/2023 estava como "direcao" (peças); passa para a categoria nova
+  if (it.getLastRow() >= 2) {
+    var vi = it.getRange(2, 5, it.getLastRow() - 1, 2).getValues();
+    vi.forEach(function (r, i) {
+      if (r[1] === 'direcao' && /dire[cç][aã]o hidr/i.test(r[0]) && /[oó]leo|fluido/i.test(r[0])) {
+        it.getRange(i + 2, 6).setValue('fluido_direcao'); feito.itens++;
+      }
+    });
+  }
+  // 3) coluna P (texto para o mecânico) e itens novos no Plano
+  pl.getRange(1, 16).setValue('texto_mecanico');
+  pl.getRange(1, 15).copyFormatToRange(pl, 16, 16, 1, 1);
+  var v = pl.getRange(2, 1, Math.max(pl.getLastRow() - 1, 1), 16).getValues();
+  var existe = {};
+  v.forEach(function (r, i) { if (r[0]) existe[r[0]] = i + 2; });
+  PLANO_NOVOS_33.forEach(function (n) {
+    if (existe[n[0]]) return;
+    var linha = pl.getLastRow() + 1;
+    pl.getRange(linha, 1, 1, 4).setValues([[n[0], n[1], n[2], n[3]]]);
+    pl.getRange(linha, 5, 1, 10).setFormulas([formulasPlano_(linha)]);
+    pl.getRange(linha, 15, 1, 2).setValues([[n[4], n[5]]]);
+    pl.getRange(2, 1, 1, 16).copyFormatToRange(pl, 1, 16, linha, linha);
+    existe[n[0]] = linha; feito.linhas++;
+  });
+  Object.keys(PLANO_TEXTOS_33).forEach(function (c) {
+    if (existe[c] && !pl.getRange(existe[c], 16).getValue()) pl.getRange(existe[c], 16).setValue(PLANO_TEXTOS_33[c]);
+  });
+  Object.keys(PLANO_OBS_33).forEach(function (c) { if (existe[c]) pl.getRange(existe[c], 15).setValue(PLANO_OBS_33[c]); });
+  return feito;
+}
+
 /** Lê um número mesmo que a célula esteja formatada como data. */
 function numCelula_(v) { return v instanceof Date ? Math.round((v - new Date(1899, 11, 30)) / 864000) / 100 : Number(v); }
 
@@ -782,7 +898,8 @@ function getDashboard() {
   var kmDia = numCelula_(carro_(CARRO.kmDia)) || 0;
 
   // Manutenções do plano, com % do intervalo já usado
-  var alertas = linhas_(ABAS.plano, 15).filter(function (r) { return r[0]; }).map(function (r) {
+  var alertas = linhas_(ABAS.plano, 16).filter(function (r) { return r[0]; }).map(function (r) {
+    var semRegistro = !(r[4] instanceof Date) && r[5] === '';
     var pctKm = (r[2] && r[5] !== '') ? (kmAtual - r[5]) / r[2] : null;
     var pctT = (r[3] && r[4] instanceof Date) ? (hoje - r[4]) / (r[3] * 30.4375 * 86400000) : null;
     var pct = Math.max(pctKm === null ? 0 : pctKm, pctT === null ? 0 : pctT);
@@ -793,9 +910,14 @@ function getDashboard() {
       categoria: r[0], nome: r[1], intervaloKm: r[2], intervaloMeses: r[3],
       ultimaData: iso_(r[4]), ultimoKm: r[5], proximaData: iso_(r[6]), proximoKm: r[7],
       kmRestantes: r[8], dias: dias.length ? Math.min.apply(null, dias) : null, vencePor: r[11],
-      dataPrevista: iso_(r[12]), status: r[13] || 'OK', pct: Math.round(pct * 100), obs: r[14]
+      dataPrevista: iso_(r[12]), status: semRegistro ? 'SEM REGISTRO' : (r[13] || 'OK'), pct: Math.round(pct * 100), obs: r[14],
+      semRegistro: semRegistro, textoMecanico: r[15] || ''
     };
-  }).sort(function (a, b) { return b.pct - a.pct; });
+  }).sort(function (a, b) {
+    // vencidos, depois em breve e sem registro ("Verificar"), depois em dia; dentro de cada grupo, o mais usado antes
+    function grupo(x) { return x.status === 'VENCIDO' ? 0 : (x.semRegistro || x.status === 'EM BREVE') ? 1 : 2; }
+    return grupo(a) - grupo(b) || b.pct - a.pct;
+  });
 
   var pend = linhas_(ABAS.pend, 7).filter(function (r) { return r[1] && String(r[4]).toLowerCase() !== 'feita'; })
     .map(function (r) {

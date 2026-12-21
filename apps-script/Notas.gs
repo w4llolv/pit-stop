@@ -36,10 +36,15 @@ var PALAVRAS_CATEGORIA = [
   ['oleo_cambio', /oleo (de |do )?cambio/],
   ['transmissao', /embreagem|cambio|homocinetica|coifa|semi.?eixo/],
   ['suspensao', /amortecedor|bucha|pivo|bandeja|batente|coxim|bieleta|mola/],
+  ['fluido_direcao', /(fluido|oleo) (da |de |do )?direcao/],
   ['direcao', /direcao|terminal de direcao|caixa de direcao|barra axial/],
+  ['velas', /\bvelas?\b|cabos? de vela/],
+  ['correia_acessorios', /correia (do |de |dos )?(alternador|acessorios)|correia poli.?v|correia poly/],
+  ['bateria', /bateria/],
+  ['ar_condicionado', /ar.?condicionado|higieniza|filtro (de |da )?cabine|filtro (de )?polen|gas do ar/],
   ['eletrica', /bateria|alternador|motor de arranque|lampada|farol|fusivel|rele|chicote/],
   ['injecao', /injecao|bico|limpeza de bicos|tbi|corpo de borboleta|sonda|sensor/],
-  ['motor', /junta|retifica|cabecote|vela|cabo de vela|bobina|coxim do motor/]
+  ['motor', /junta|retifica|cabecote|bobina|coxim do motor/]
 ];
 
 /* ---------------- Estrutura ---------------- */
@@ -173,6 +178,14 @@ function interpretarNota_(texto, nome, criadoEm) {
   if (out.categorias.indexOf('fluido_freio') >= 0 && !/pastilha|disco|lona|sapata|cilindro|regulagem/.test(s)) {
     out.categorias = out.categorias.filter(function (c) { return c !== 'freios'; });
   }
+  // V3.3: categorias mais específicas ganham das genéricas
+  function tira(geral, especifica, exceto) {
+    if (out.categorias.indexOf(especifica) >= 0 && !(exceto && exceto.test(s))) {
+      out.categorias = out.categorias.filter(function (c) { return c !== geral; });
+    }
+  }
+  tira('direcao', 'fluido_direcao', /terminal|caixa de direcao|barra axial/);
+  tira('eletrica', 'bateria', /alternador|motor de arranque|lampada|farol|fusivel|rele|chicote/);
   return out;
 }
 

@@ -1,5 +1,23 @@
 # Versões
 
+## 3.3.0 (21/12/2026)
+- Botão "Contatar mecânico": o telefone fica numa linha só ("WhatsApp · (11) 94713-9595").
+- Mensagem do WhatsApp no modelo do Wallace: "Olá! Bom dia!" (boa tarde/boa noite pelo horário),
+  o carro com a placa e "Itens que preciso de manutenção:" numerados, cada um com contexto.
+  O texto de cada item vem da coluna nova `texto_mecanico` do Plano (dá para editar na planilha);
+  sem texto, o app escreve o nome e quando foi feito pela última vez. Quando o item é registrado
+  como feito, o texto é apagado para não ficar velho. Itens nunca registrados vão numa linha
+  "verificar também" no fim.
+- Plano de manutenção preventiva revisado (aplicado sozinho na primeira abertura, uma vez só):
+  - Novos: fluido da direção hidráulica (2 anos/40 mil km), revisão dos freios (1 ano/10 mil km),
+    velas de ignição (30 mil km/3 anos), correia de acessórios e tensor (60 mil km/4 anos),
+    teste da bateria (1 ano), revisão da suspensão e da direção (1 ano/20 mil km) e
+    ar-condicionado (1 ano/15 mil km).
+  - O registro de 07/06/2023 "Óleo de direção hidráulica" passa para a categoria nova `fluido_direcao`.
+  - Observações do óleo do motor e da correia dentada atualizadas com o intervalo do fabricante.
+  - Itens sem nenhum registro aparecem como "Verificar" (contam em "Em breve") em vez de "Em dia".
+- Leitura das notas: reconhece velas, bateria, correia de acessórios, ar-condicionado e fluido da direção.
+
 ## 3.2.0 (21/12/2026)
 - Pendências: tocar numa pendência (ou no lápis) abre a edição: descrição, data, km e observação.
   Dali também dá para marcar como feita ou excluir (pede um segundo toque para confirmar).

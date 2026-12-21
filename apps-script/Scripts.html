@@ -1,5 +1,5 @@
 <!-- =====================================================================
-     Scripts.html — lógica do Pit Stop, app do Clio (V3.2, mobile-first)
+     Scripts.html — lógica do Pit Stop, app do Clio (V3.3, mobile-first)
      Incluído no fim do Index.html pela função include('Scripts') do Code.gs
      Conversa com o servidor só pelas funções que já existiam no Code.gs:
        getDashboard, atualizarKm, registrarManutencaoRapida, registrarAbastecimento,
@@ -65,7 +65,12 @@
   }
   function ico(nome, cls) { return '<svg class="i' + (cls ? ' ' + cls : '') + '"><use href="#i-' + nome + '"/></svg>'; }
   function vibrar() { try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* sem vibração */ } }
-  function statusDe(s) { s = String(s || '').replace(/\s/g, '').toUpperCase(); return s === 'VENCIDO' || s === 'EMBREVE' ? s : 'OK'; }
+  /** VENCIDO, EMBREVE ou OK. "Sem registro" (nunca lançado) conta como Em breve, com o rótulo "Verificar". */
+  function statusDe(s) {
+    s = String(s || '').replace(/\s/g, '').toUpperCase();
+    if (s === 'SEMREGISTRO') return 'EMBREVE';
+    return s === 'VENCIDO' || s === 'EMBREVE' ? s : 'OK';
+  }
   function rotuloStatus(st) { return st === 'EMBREVE' ? 'Em breve' : st === 'VENCIDO' ? 'Vencido' : 'Em dia'; }
   function corStatus(st) { return st === 'VENCIDO' ? 'var(--red)' : st === 'EMBREVE' ? 'var(--amber)' : 'var(--green)'; }
 
@@ -73,7 +78,7 @@
   function iconeManut(a) {
     var t = (String(a.categoria) + ' ' + String(a.nome)).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     var regras = [
-      [/oleo|lubrif/, 'droplet'], [/pneu|alinh|balanc|rodizio|roda/, 'circle-dot'], [/freio|pastilha|disco/, 'disc'],
+      [/fluido_direcao|hidraul/, 'droplet'], [/ar.?cond|climat/, 'snowflake'], [/oleo|lubrif/, 'droplet'], [/pneu|alinh|balanc|rodizio|roda/, 'circle-dot'], [/freio|pastilha|disco/, 'disc'],
       [/correia|tensor/, 'cog'], [/filtro/, 'funnel'], [/bateria/, 'battery'], [/arrefec|radiador|agua|aditivo/, 'thermometer'],
       [/vela|igni|cabo/, 'zap'], [/ar.?cond|climat/, 'snowflake'], [/ipva|licenc|document|seguro/, 'file-text'],
       [/suspens|amortec|bucha|pivo/, 'car-front']
@@ -220,13 +225,13 @@
 
   function cardManut(a, compacto) {
     var st = statusDe(a.status), pct = Math.max(0, Math.min(Number(a.pct) || 0, 100));
-    var prazo = textoPrazo(a.dias);
+    var prazo = a.semRegistro ? 'sem registro de troca: pedir para verificar' : textoPrazo(a.dias);
     var prox = [a.proximaData ? dt(a.proximaData) : null, !vazio(a.proximoKm) ? kmf(a.proximoKm) + ' km' : null].filter(Boolean).join(' ou ');
     var ult = (a.ultimaData ? dt(a.ultimaData) : '–') + (!vazio(a.ultimoKm) ? ' · ' + kmf(a.ultimoKm) + ' km' : '');
     var kmRest = vazio(a.kmRestantes) ? '' : (a.kmRestantes < 0 ? 'passou ' + kmf(-a.kmRestantes) + ' km' : 'faltam ' + kmf(a.kmRestantes) + ' km');
     var h = '<article class="card' + (compacto ? ' press' : '') + '"' + (compacto ? ' data-ir="manutencao" data-filtro-ir="' + st + '" role="button" tabindex="0"' : '') + '>' +
       '<div class="mnt"><div class="ic ' + tomStatus(st) + '">' + ico(iconeManut(a)) + '</div><div class="corpo">' +
-      '<div class="linha1"><div class="nome">' + esc(a.nome) + '</div><span class="badge ' + st + '">' + rotuloStatus(st) + '</span></div>' +
+      '<div class="linha1"><div class="nome">' + esc(a.nome) + '</div><span class="badge ' + st + '">' + (a.semRegistro ? 'Verificar' : rotuloStatus(st)) + '</span></div>' +
       '<div class="quando cor-' + st + '">' + esc([prazo, kmRest].filter(Boolean).join(' · ') || 'sem previsão') + '</div>' +
       '<div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Intervalo usado"><i data-w="' + pct + '" style="background:' + corStatus(st) + '"></i></div>';
     if (!compacto) {
@@ -296,13 +301,46 @@
     var b = $('btnMecanico');
     b.hidden = !tel;
     if (!tel) return;
-    var c = D.carro || {};
-    var vencidos = (D.alertas || []).filter(function (a) { return statusDe(a.status) === 'VENCIDO'; }).map(function (a) { return a.nome; });
-    var txt = 'Olá! Gostaria de agendar um horário para o meu ' + (c.modelo || 'Renault Clio') + (c.placa ? ' (placa ' + c.placa + ')' : '') + '.' +
-      (vencidos.length ? ' Itens vencidos: ' + vencidos.join(', ') + '.' : '');
-    b.href = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(txt);
+    b.href = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(mensagemMecanico(new Date()));
     var f = tel.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
-    $('mecanicoTel').textContent = 'Agendar pelo WhatsApp' + (f ? ' · (' + f[1] + ') ' + f[2] + '-' + f[3] : '');
+    $('mecanicoTel').textContent = 'WhatsApp' + (f ? ' · (' + f[1] + ') ' + f[2] + '-' + f[3] : '');
+  }
+
+  /** "06/2023" a partir de "2023-06-07". */
+  function mesAno(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[1] + '/' + p[0] : ''; }
+
+  /**
+   * Mensagem no jeito do Wallace: saudação pelo horário, o carro, e os itens vencidos numerados,
+   * cada um com contexto. Usa o texto da coluna texto_mecanico do Plano quando existe; senão,
+   * monta "Nome (última vez em mm/aaaa, a N km)". Itens nunca registrados vão numa linha à parte.
+   */
+  function mensagemMecanico(agora) {
+    var c = D.carro || {}, h = agora.getHours();
+    var saudacao = h < 12 ? 'Bom dia!' : h < 18 ? 'Boa tarde!' : 'Boa noite!';
+    var carro = (c.modelo || 'Renault Clio') + (c.placa ? ' (placa ' + c.placa + ')' : '');
+    var vencidos = (D.alertas || []).filter(function (a) { return !a.semRegistro && statusDe(a.status) === 'VENCIDO'; });
+    // os que têm texto escrito (com contexto) primeiro; dentro de cada grupo, o mais atrasado antes
+    vencidos = vencidos.filter(function (a) { return a.textoMecanico; }).concat(vencidos.filter(function (a) { return !a.textoMecanico; }));
+    var verificar = (D.alertas || []).filter(function (a) { return a.semRegistro; });
+    var linhas = ['Olá! ' + saudacao, ''];
+    if (vencidos.length) {
+      linhas.push('Gostaria de agendar um horário para o meu ' + carro + '.', '', 'Itens que preciso de manutenção:');
+      vencidos.forEach(function (a, i) {
+        var t = a.textoMecanico;
+        if (!t) {
+          var ult = [a.ultimaData ? 'última vez em ' + mesAno(a.ultimaData) : '', !vazio(a.ultimoKm) ? 'a ' + kmf(a.ultimoKm) + ' km' : ''].filter(Boolean).join(', ');
+          t = a.nome + (ult ? '. ' + ult.charAt(0).toUpperCase() + ult.slice(1) : '');
+        }
+        linhas.push((i + 1) + ') ' + t);
+      });
+    } else {
+      linhas.push('Gostaria de agendar uma revisão preventiva para o meu ' + carro + '.');
+    }
+    if (verificar.length) {
+      linhas.push('', 'Se der, aproveitar para verificar também (não tenho registro de quando foram vistos): ' +
+        verificar.map(function (a) { return a.nome.charAt(0).toLowerCase() + a.nome.slice(1); }).join('; ') + '.');
+    }
+    return linhas.join('\n');
   }
 
   function desenharManutencao() {
@@ -768,6 +806,7 @@
     var t = e.target;
     var el;
     if ((el = t.closest('[data-fechar]'))) { fecharSheet(); return; }
+    if ((el = t.closest('#btnMecanico')) && D) { desenharMecanico(); return; }   // saudação pelo horário do toque
     if ((el = t.closest('[data-cat-nota]'))) {
       var c = el.getAttribute('data-cat-nota'), k = catsNota.indexOf(c);
       if (k >= 0) catsNota.splice(k, 1); else catsNota.push(c);
