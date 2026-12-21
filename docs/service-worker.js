@@ -2,7 +2,7 @@
    O app em si roda no Google Apps Script e precisa de internet.
    Ao mudar qualquer arquivo da pasta docs/, suba o número de CACHE_NAME. */
 'use strict';
-const CACHE_NAME = 'pitstop-casca-v6';
+const CACHE_NAME = 'pitstop-casca-v7';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest',
   './icones/icone-32.png', './icones/icone-192.png', './icones/icone-512.png',

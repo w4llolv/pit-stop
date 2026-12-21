@@ -1,8 +1,9 @@
 # Pit Stop
 
-App pessoal de manutenção do carro (Renault Clio): serviços, lembretes por km/data, notas de
-serviço, combustível e gastos. O app roda no **Google Apps Script**, ligado à planilha
-"Clio - Manutenção" no Google Drive.
+App de manutenção do carro: serviços, lembretes por km/data, notas de serviço, combustível e
+gastos, com login pela conta Google e vários veículos. O app roda no **Google Apps Script**,
+ligado à planilha "App | Pit Stop" (a do Clio) no Google Drive; cada veículo novo ganha a própria
+planilha e pasta.
 
 Página de abertura (instalável no celular): https://w4llolv.github.io/pit-stop/
 
@@ -15,7 +16,7 @@ Este repositório guarda o **código completo e mais atual** do app. Sempre que 
 
 | Caminho | Para que serve |
 |---|---|
-| `apps-script/` | Código do app, igual ao que está no projeto do Apps Script (`Code.gs`, `Notas.gs`, `Index`, `Styles`, `Scripts`, `Icones`). |
+| `apps-script/` | Código do app, igual ao que está no projeto do Apps Script (`Code.gs`, `Conta.gs`, `Notas.gs`, `Index`, `Styles`, `Scripts`, `Icones`). |
 | `apps-script/LEIA-ME.md` | Como atualizar o Apps Script com esta versão. |
 | `docs/` | Página de abertura publicada pelo GitHub Pages (é o que o celular instala). |
 | `docs/index.html` | Ícone, nome, subtítulo, botão "Abrir aplicativo" (link `/exec` do Apps Script) e versão. |
@@ -35,13 +36,14 @@ Abra https://w4llolv.github.io/pit-stop/ no celular:
 - **Android (Chrome):** ⋮ > **Instalar app** (ou o aviso "Instalar" que aparece embaixo).
 - **iPhone (Safari):** Compartilhar > **Adicionar à Tela de Início**.
 
-O app pede login na conta Google do dono (implantação "Somente eu"), então o link não dá acesso
-a mais ninguém. Os IDs de planilha e pastas no código também só abrem com esse login.
+Cada pessoa entra com a própria conta Google. Só abre para quem está na lista do app
+(menu > Perfil e acesso) e tem acesso à planilha; para os outros aparece uma página "sem acesso".
+Os IDs de planilha e pastas no código só abrem para essas contas.
 
 ## Manutenção do repositório
 
 - Se a implantação do Apps Script mudar de endereço, troque o `href` do botão em `docs/index.html`.
 - Ao mudar qualquer arquivo de `docs/`, suba o número em `CACHE_NAME` no `docs/service-worker.js`
   para os celulares baixarem a versão nova.
-- A versão aparece em três lugares e anda junto: `VERSAO_APP` no `Code.gs`, o rodapé de
-  `docs/index.html` e o `CHANGELOG.md`.
+- A versão anda junto em: `VERSAO_APP` no `Code.gs`, o rodapé de `docs/index.html`,
+  `CACHE_NAME` no `docs/service-worker.js`, o `CHANGELOG.md` e o título do `apps-script/LEIA-ME.md`.

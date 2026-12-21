@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <!-- =====================================================================
-       Index.html — estrutura (HTML semântico) do Pit Stop, app do Clio (V3.4, mobile-first).
+       Index.html — estrutura (HTML semântico) do Pit Stop (V4.0, mobile-first).
        Estilos: Styles.html · Ícones: Icones.html · Lógica: Scripts.html
        ===================================================================== -->
   <base target="_top">
@@ -39,11 +39,14 @@
   <header class="appbar" id="appbar">
     <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-clio"/></svg>
     <div class="tt">
-      <h1 id="titulo">Clio</h1>
-      <div class="sub" id="subtitulo">Renault Clio Hatch 1.6 16v</div>
+      <h1 id="titulo">Pit Stop</h1>
+      <div class="sub" id="subtitulo">&nbsp;</div>
     </div>
     <button type="button" class="icon-btn" id="btnAtualizar" data-acao="recarregar" aria-label="Atualizar dados">
       <svg class="i"><use href="#i-refresh-cw"/></svg>
+    </button>
+    <button type="button" class="icon-btn avatar" id="btnMenu" data-acao="menu" aria-label="Menu: perfil, veículos, manual e mais" aria-haspopup="dialog">
+      <span id="avatarTxt"><svg class="i"><use href="#i-user"/></svg></span>
     </button>
   </header>
 
@@ -280,6 +283,90 @@
       <div class="erro" id="nErro" role="alert"></div>
       <div class="botoes"><button type="button" class="btn sec perigo" data-acao="ignorar-nota">Ignorar</button><button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Salvar</button></div>
     </form>
+  </section>
+
+  <!-- ============ SHEET: menu (canto superior direito) ============ -->
+  <section class="sheet" id="sheetMenu" role="dialog" aria-modal="true" aria-labelledby="tMenu">
+    <div class="alca"></div>
+    <header>
+      <div class="avatar-g" id="menuAvatar" aria-hidden="true"></div>
+      <div style="flex:1;min-width:0"><h3 id="tMenu" class="elipse">Menu</h3><p id="menuEmail" class="elipse"></p></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <nav class="menu-lista" id="menuLista" aria-label="Menu"></nav>
+  </section>
+
+  <!-- ============ SHEET: perfil e acesso ============ -->
+  <section class="sheet" id="sheetPerfil" role="dialog" aria-modal="true" aria-labelledby="tPerfil">
+    <div class="alca"></div>
+    <header>
+      <div class="ic t-violet"><svg class="i"><use href="#i-users"/></svg></div>
+      <div style="flex:1"><h3 id="tPerfil">Perfil e acesso</h3><p>Quem entra no app com a conta Google</p></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <form id="formNome" autocomplete="off" novalidate>
+      <div class="campo"><label for="meuNome">Seu nome no app</label>
+        <div class="linha-campo"><input id="meuNome" maxlength="60" placeholder="Como quer ser chamado"><button type="submit" class="btn sec mini">Salvar</button></div>
+        <div class="dica" id="meuEmail"></div>
+      </div>
+    </form>
+    <div class="rotulo" style="margin-top:18px">Quem tem acesso</div>
+    <div class="card lista" style="padding:0" id="listaPessoas"></div>
+    <form id="formPessoa" autocomplete="off" novalidate hidden>
+      <div class="rotulo" style="margin-top:18px">Dar acesso a mais alguém</div>
+      <div class="duas">
+        <div class="campo"><label for="pesEmail">E-mail da conta Google</label><input id="pesEmail" type="email" inputmode="email" placeholder="nome@gmail.com"></div>
+        <div class="campo"><label for="pesNome">Nome</label><input id="pesNome" maxlength="60" placeholder="Opcional"></div>
+      </div>
+      <div class="dica">A pessoa recebe um e-mail do Google com acesso à planilha e às pastas dos veículos, e entra no app com a própria conta.</div>
+      <div class="erro" id="pesErro" role="alert"></div>
+      <div class="botoes um"><button type="submit" class="btn pri bloco"><svg class="i"><use href="#i-user-plus"/></svg>Dar acesso</button></div>
+    </form>
+  </section>
+
+  <!-- ============ SHEET: veículos ============ -->
+  <section class="sheet" id="sheetVeiculos" role="dialog" aria-modal="true" aria-labelledby="tVeic">
+    <div class="alca"></div>
+    <header>
+      <div class="ic t-green"><svg class="i"><use href="#i-car"/></svg></div>
+      <div style="flex:1"><h3 id="tVeic">Veículos</h3><p>Toque em um veículo para trocar</p></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="card lista" style="padding:0;margin-top:12px" id="listaVeiculos"></div>
+    <button type="button" class="btn sec bloco" style="margin-top:12px" id="btnNovoVeic" data-acao="mostrar-novo-veiculo"><svg class="i"><use href="#i-plus"/></svg>Adicionar veículo</button>
+    <form id="formVeiculo" autocomplete="off" novalidate hidden>
+      <div class="rotulo" style="margin-top:18px">Novo veículo</div>
+      <div class="duas">
+        <div class="campo"><label for="vNome">Nome curto</label><input id="vNome" maxlength="40" placeholder="ex.: Uno"></div>
+        <div class="campo"><label for="vPlaca">Placa</label><input id="vPlaca" maxlength="10" placeholder="ABC-1D23" autocapitalize="characters"></div>
+      </div>
+      <div class="campo"><label for="vModelo">Modelo</label><input id="vModelo" maxlength="80" placeholder="ex.: Fiat Uno Mille 1.0"></div>
+      <div class="duas">
+        <div class="campo"><label for="vAno">Ano</label><input id="vAno" inputmode="numeric" maxlength="9" placeholder="2010/2011"></div>
+        <div class="campo"><label for="vKm">km do painel</label><input id="vKm" inputmode="numeric" placeholder="Opcional"></div>
+      </div>
+      <div class="dica">Cria uma pasta e uma planilha só desse veículo no seu Drive, com o mesmo plano de manutenção (dá para ajustar na planilha). Para o manual aparecer no menu, salve o PDF na pasta com "manual" no nome.</div>
+      <div class="erro" id="vErro" role="alert"></div>
+      <div class="botoes"><button type="button" class="btn sec" data-acao="cancelar-novo-veiculo">Cancelar</button><button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Criar</button></div>
+    </form>
+  </section>
+
+  <!-- ============ SHEET: sobre ============ -->
+  <section class="sheet" id="sheetSobre" role="dialog" aria-modal="true" aria-labelledby="tSobre">
+    <div class="alca"></div>
+    <header>
+      <div style="flex:1"></div>
+      <button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sobre">
+      <svg class="logo-g" viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-clio"/></svg>
+      <h3 id="tSobre">Pit Stop</h3>
+      <div class="ver" id="sobreVersao"></div>
+      <p>Manutenção do carro sem esquecer nada: lembretes por km e por data, histórico de serviços, notas lidas do Drive, abastecimentos e gastos.</p>
+      <p class="autor">Criado por <b>Wallace Oliveira</b>, com o Claude (Anthropic).</p>
+      <div class="card lista" style="padding:0;text-align:left" id="sobreLinks"></div>
+      <p class="priv">Seus dados ficam na sua planilha do Google Drive. O app roda no Google Apps Script com a sua conta Google e não guarda nada em outro lugar.</p>
+    </div>
   </section>
 
   <?!= include('Scripts'); ?>

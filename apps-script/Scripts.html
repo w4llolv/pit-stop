@@ -1,12 +1,15 @@
 <!-- =====================================================================
-     Scripts.html — lógica do Pit Stop, app do Clio (V3.4, mobile-first)
+     Scripts.html — lógica do Pit Stop (V4.0, mobile-first)
      Incluído no fim do Index.html pela função include('Scripts') do Code.gs
-     Conversa com o servidor só pelas funções que já existiam no Code.gs:
+     V4.0: toda chamada passa por app(nome, args) no Conta.gs, que confere a conta Google
+     e abre a planilha do veículo escolhido. Funções usadas:
        getDashboard, atualizarKm, registrarManutencaoRapida, registrarAbastecimento,
        adicionarPendencia, marcarPendenciaFeita, salvarKmAbastecimento, importarAgoraApp,
        editarPendencia e excluirPendencia (V3.2)
      e as de Notas.gs (V3.1): getNotasPendentes, buscarNotasSeVelho, buscarNotasNovas,
        enviarNota, confirmarNota, ignorarNota
+     e as de Conta.gs (V4.0): getPerfil, salvarMeuNome, adicionarPessoa, removerPessoa,
+       trocarVeiculo, adicionarVeiculo
      ===================================================================== -->
 <script>
 (function () {
@@ -27,6 +30,7 @@
   var catsNota = [];            // categorias marcadas na revisão da nota
   var PEND = {};                // pendências abertas por id (para editar)
   var tExcluir = null;          // tempo para confirmar a exclusão de uma pendência
+  var tRemover = null;          // tempo para confirmar a remoção de uma pessoa
 
   var $ = function (id) { return document.getElementById(id); };
   var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -104,8 +108,7 @@
    * ------------------------------------------------------------------ */
   function servidor(fn, args) {
     return new Promise(function (ok, falha) {
-      var r = google.script.run.withSuccessHandler(ok).withFailureHandler(falha);
-      r[fn].apply(r, args || []);
+      google.script.run.withSuccessHandler(ok).withFailureHandler(falha).app(fn, args || []);
     });
   }
   function msgErro(e) { return (e && (e.message || e)) ? String(e.message || e).replace(/^Exception:\s*/, '') : 'Erro desconhecido'; }
@@ -197,10 +200,172 @@
   }
 
   function desenharCabecalho() {
-    var c = D.carro || {};
-    $('titulo').textContent = 'Clio' + (c.placa ? ' · ' + c.placa : '');
-    $('subtitulo').textContent = c.modelo || 'Renault Clio Hatch 1.6 16v';
+    var c = D.carro || {}, v = conta().veiculo || {};
+    $('titulo').textContent = (v.nome || 'Pit Stop') + (c.placa ? ' · ' + c.placa : '');
+    $('subtitulo').textContent = c.modelo || v.modelo || '';
     $('kmAtualTxt').textContent = 'Registrado: ' + kmf(c.kmAtual) + ' km em ' + dt(c.dataKm);
+    var u = conta().usuario || {};
+    $('avatarTxt').textContent = iniciais(u.nome, u.email) || '?';
+  }
+
+  /* ------------------------------------------------------------------
+   * V4.0: conta, menu, perfil, veículos e sobre
+   * ------------------------------------------------------------------ */
+  function conta() { return (D && D.conta) || {}; }
+  function souDono() { return (conta().usuario || {}).papel === 'dono'; }
+  /** "Wallace Oliveira" -> "WO"; sem nome, a primeira letra do e-mail. */
+  function iniciais(nome, email) {
+    var p = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    if (p.length) return (p[0].charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase();
+    return String(email || '').charAt(0).toUpperCase();
+  }
+  function itemMenu(icone, tom, titulo, sub, attrs) {
+    var tag = /href=/.test(attrs) ? 'a' : 'button';
+    return '<' + tag + ' class="menu-item" ' + (tag === 'button' ? 'type="button" ' : 'target="_blank" rel="noopener" ') + attrs + '>' +
+      '<div class="ic ' + tom + '">' + ico(icone, 'sm') + '</div><div class="corpo"><b>' + esc(titulo) + '</b>' +
+      (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>' + ico(tag === 'a' ? 'external-link' : 'chevron-right', 'sm') + '</' + tag + '>';
+  }
+  function abrirMenu() {
+    var k = conta(), u = k.usuario || {}, v = k.veiculo || {}, app = k.app || {};
+    $('menuAvatar').textContent = iniciais(u.nome, u.email) || '?';
+    $('tMenu').textContent = u.nome || 'Olá!';
+    $('menuEmail').textContent = (u.email || '') + (u.papel === 'dono' ? ' · dono' : '');
+    var nv = (k.veiculos || []).length;
+    $('menuLista').innerHTML =
+      itemMenu('users', 't-violet', 'Perfil e acesso', 'Quem entra no app', 'data-acao="abrir-perfil"') +
+      itemMenu('car', 't-green', 'Veículos', (v.nome || '') + (v.placa ? ' · ' + v.placa : '') + (nv > 1 ? ' · trocar' : ' · adicionar outro'), 'data-acao="abrir-veiculos"') +
+      (v.manual ? itemMenu('book-open', 't-amber', 'Manual do veículo', 'PDF no Google Drive', 'href="' + esc(v.manual) + '"')
+        : itemMenu('book-open', 't-amber', 'Manual do veículo', 'Nenhum PDF com "manual" no nome na pasta', 'data-acao="sem-manual"')) +
+      '<div class="menu-sep"></div>' +
+      (v.pasta ? itemMenu('folder', 't-blue', 'Pasta no Drive', 'Notas, fotos e documentos', 'href="' + esc(v.pasta) + '"') : '') +
+      (D.planilha ? itemMenu('sheet', 't-green', 'Abrir planilha', 'Todos os dados do veículo', 'href="' + esc(D.planilha) + '"') : '') +
+      itemMenu('refresh-cw', 't-blue', 'Atualizar dados', '', 'data-acao="recarregar"') +
+      '<div class="menu-sep"></div>' +
+      (app.pagina ? itemMenu('smartphone', 't-violet', 'Instalar no celular', 'Ícone na tela inicial', 'href="' + esc(app.pagina) + '"') : '') +
+      (app.novidades ? itemMenu('sparkles', 't-amber', 'Novidades', 'O que mudou em cada versão', 'href="' + esc(app.novidades) + '"') : '') +
+      itemMenu('info', 't-blue', 'Sobre', 'Pit Stop v' + (D.versao || ''), 'data-acao="abrir-sobre"');
+    abrirSheet('sheetMenu');
+    vibrar();
+  }
+
+  function abrirPerfil() {
+    var u = conta().usuario || {};
+    $('meuNome').value = u.nome || '';
+    $('meuEmail').textContent = 'Conta Google: ' + (u.email || '–');
+    $('formPessoa').hidden = !souDono();
+    limparForm($('formPessoa'));
+    $('listaPessoas').innerHTML = '<div class="esq" style="height:64px"></div>';
+    abrirSheet('sheetPerfil');
+    servidor('getPerfil').then(desenharPessoas).catch(function (e) {
+      $('listaPessoas').innerHTML = '<div class="vazio">' + esc(msgErro(e)) + '</div>';
+    });
+  }
+  function desenharPessoas(r) {
+    var pessoas = (r && r.pessoas) || [], eu = (r && r.eu) || {};
+    $('listaPessoas').innerHTML = pessoas.length ? pessoas.map(function (p) {
+      var dono = p.papel === 'dono';
+      return '<div class="item"><div class="avatar-g" style="width:38px;height:38px;font-size:14px">' + esc(iniciais(p.nome, p.email)) + '</div>' +
+        '<div class="corpo"><div class="t1 elipse">' + esc(p.nome || p.email) + (p.email === eu.email ? ' (você)' : '') + '</div>' +
+        '<div class="t2 elipse">' + esc(p.email) + '</div></div>' +
+        (dono ? '<span class="selo">dono</span>' : souDono() ? '<button type="button" class="btn sec mini perigo" data-acao="remover-pessoa" data-email="' + esc(p.email) + '"><span>Remover</span></button>' : '<span class="selo cinza">acesso</span>') +
+        '</div>';
+    }).join('') : '<div class="vazio">Ninguém na lista ainda.</div>';
+  }
+  function salvarMeuNome(ev) {
+    ev.preventDefault();
+    var nome = $('meuNome').value.trim();
+    ocupado('Salvando…', servidor('salvarMeuNome', [nome])).then(function (n) {
+      if (D && D.conta && D.conta.usuario) D.conta.usuario.nome = n;
+      desenharCabecalho();
+      toast('Nome salvo');
+      return servidor('getPerfil').then(desenharPessoas);
+    }).catch(function (e) { toast(msgErro(e), true); });
+  }
+  function adicionarPessoaForm(ev) {
+    ev.preventDefault();
+    var err = $('pesErro'); err.textContent = '';
+    var email = $('pesEmail').value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Digite o e-mail da conta Google da pessoa.'; return; }
+    ocupado('Dando acesso…', servidor('adicionarPessoa', [{ email: email, nome: $('pesNome').value.trim() }])).then(function (r) {
+      limparForm($('formPessoa'));
+      vibrar();
+      toast(r && r.falhas && r.falhas.length ? 'Adicionada, mas faltou compartilhar: ' + r.falhas.join('; ') : 'Acesso liberado. Mande o link do app para a pessoa.', !!(r && r.falhas && r.falhas.length));
+      return servidor('getPerfil').then(desenharPessoas);
+    }).catch(function (e) { err.textContent = msgErro(e); });
+  }
+  /** Dois toques para remover (o primeiro pede confirmação). */
+  function removerPessoaBtn(btn) {
+    if (!btn.classList.contains('confirmar')) {
+      btn.classList.add('confirmar');
+      btn.querySelector('span').textContent = 'Confirmar';
+      clearTimeout(tRemover);
+      tRemover = setTimeout(function () { btn.classList.remove('confirmar'); btn.querySelector('span').textContent = 'Remover'; }, 3500);
+      vibrar();
+      return;
+    }
+    clearTimeout(tRemover);
+    ocupado('Removendo acesso…', servidor('removerPessoa', [btn.getAttribute('data-email')])).then(function () {
+      toast('Acesso removido');
+      return servidor('getPerfil').then(desenharPessoas);
+    }).catch(function (e) { toast(msgErro(e), true); });
+  }
+
+  function abrirVeiculos() {
+    var k = conta(), atual = (k.veiculo || {}).id;
+    $('listaVeiculos').innerHTML = (k.veiculos || []).map(function (v) {
+      var eh = v.id === atual;
+      return '<div class="item toque' + (eh ? ' atual' : '') + '" role="button" tabindex="0" data-acao="trocar-veiculo" data-id="' + esc(v.id) + '">' +
+        '<div class="ic ' + (eh ? 't-green' : 't-blue') + '">' + ico('car', 'sm') + '</div>' +
+        '<div class="corpo"><div class="t1 elipse">' + esc(v.nome) + (v.placa ? ' · ' + esc(v.placa) : '') + '</div>' +
+        '<div class="t2 elipse">' + esc([v.modelo, v.ano].filter(Boolean).join(' · ')) + '</div></div>' +
+        (eh ? '<span class="selo">em uso</span>' : ico('repeat', 'sm')) + '</div>';
+    }).join('');
+    $('formVeiculo').hidden = true;
+    $('btnNovoVeic').hidden = false;
+    abrirSheet('sheetVeiculos');
+  }
+  function trocarVeiculo(id) {
+    if (!D || id === (conta().veiculo || {}).id) { fecharSheet(); return; }
+    ocupado('Trocando de veículo…', servidor('trocarVeiculo', [id])).then(function () {
+      fecharSheet();
+      return recomecar('Veículo trocado');
+    }).catch(function (e) { toast(msgErro(e), true); });
+  }
+  /** Depois de trocar ou criar veículo: volta ao Início e carrega tudo do zero. */
+  function recomecar(texto) {
+    kmMostrado = 0; mesSel = 11; filtroAtual = 'TODOS'; NOTAS = [];
+    irPara('inicio');
+    window.scrollTo(0, 0);
+    return carregar().then(function () { if (texto) toast(texto); buscarNotasFundo(); });
+  }
+  function mostrarNovoVeiculo(sim) {
+    limparForm($('formVeiculo'));
+    $('vErro').textContent = '';
+    $('formVeiculo').hidden = !sim;
+    $('btnNovoVeic').hidden = sim;
+    if (sim) setTimeout(function () { $('formVeiculo').scrollIntoView({ behavior: reduzMovimento ? 'auto' : 'smooth', block: 'start' }); }, 50);
+  }
+  function salvarVeiculo(ev) {
+    ev.preventDefault();
+    var err = $('vErro'); err.textContent = '';
+    var d = { nome: $('vNome').value.trim(), modelo: $('vModelo').value.trim(), placa: $('vPlaca').value.trim(), ano: $('vAno').value.trim(), km: $('vKm').value.trim() };
+    if (!d.nome) { err.textContent = 'Dê um nome curto ao veículo (ex.: Uno).'; return; }
+    if (!d.modelo) { err.textContent = 'Informe o modelo.'; return; }
+    if (d.km) { var km = numBR(d.km); if (!(km > 0)) { err.textContent = 'km inválido. Deixe em branco se não souber.'; return; } d.km = String(km); }
+    ocupado('Criando pasta e planilha… (leva alguns segundos)', servidor('adicionarVeiculo', [d])).then(function () {
+      fecharSheet();
+      return recomecar(d.nome + ' adicionado');
+    }).catch(function (e) { err.textContent = msgErro(e); });
+  }
+
+  function abrirSobre() {
+    var app = conta().app || {};
+    $('sobreVersao').textContent = 'versão ' + (D.versao || '');
+    $('sobreLinks').innerHTML =
+      (app.novidades ? itemMenu('sparkles', 't-amber', 'Novidades', 'Histórico de versões', 'href="' + esc(app.novidades) + '"') : '') +
+      (app.repo ? itemMenu('code', 't-blue', 'Código no GitHub', 'w4llolv/pit-stop', 'href="' + esc(app.repo) + '"') : '') +
+      (app.pagina ? itemMenu('smartphone', 't-violet', 'Página do app', 'Para instalar ou mostrar a alguém', 'href="' + esc(app.pagina) + '"') : '');
+    abrirSheet('sheetSobre');
   }
 
   function animarKm(alvo) {
@@ -381,9 +546,12 @@
     $('rodapeImport').innerHTML =
       (imp ? 'Última importação: ' + esc(new Date(imp.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) +
         (imp.r && imp.r.erros && imp.r.erros.length ? '<br><span class="atrasada">' + esc(imp.r.erros.join('; ')) + '</span>' : '') + '<br>' : '') +
-      '<button type="button" class="link-btn" data-acao="importar">' + ico('download', 'sm') + 'Importar recibos agora</button>' +
-      ' · <a href="' + esc(D.planilha) + '" target="_blank" rel="noopener">' + ico('sheet', 'sm') + ' Abrir planilha</a>';
+      (podeImportar() ? '<button type="button" class="link-btn" data-acao="importar">' + ico('download', 'sm') + 'Importar recibos agora</button> · ' : '') +
+      '<a href="' + esc(D.planilha) + '" target="_blank" rel="noopener">' + ico('sheet', 'sm') + ' Abrir planilha</a>';
   }
+
+  /** Importar do Gmail (Shell Box e Nubank) só vale para o dono, no Clio. Sem dados de conta (versão antiga), mostra. */
+  function podeImportar() { var k = conta(); return !k.usuario || (souDono() && k.veiculo && k.veiculo.central); }
 
   function desenharGastos() {
     var g = D.gastos || { meses: [] };
@@ -820,7 +988,7 @@
     if ((el = t.closest('[data-filtro]'))) { irPara('manutencao', el.getAttribute('data-filtro')); return; }
     if ((el = t.closest('[data-acao]'))) {
       var a = el.getAttribute('data-acao');
-      if (a === 'recarregar') { if (primeiraCarga) { location.reload(); } else { carregar(); } }
+      if (a === 'recarregar') { fecharSheet(); if (primeiraCarga) { location.reload(); } else { carregar(); } }
       else if (a === 'menu-novo') { if (sheetAberto === 'sheetNovo') fecharSheet(); else { abrirSheet('sheetNovo'); vibrar(); } }
       else if (a === 'novo-abastecimento') abrirAbast();
       else if (a === 'novo-servico') abrirServico();
@@ -836,6 +1004,15 @@
       else if (a === 'buscar-notas') { fecharSheet(); buscarNotasAgora(); }
       else if (a === 'revisar-nota') abrirNota(NOTAS[Number(el.getAttribute('data-i'))]);
       else if (a === 'ignorar-nota') ignorarNotaAtual();
+      else if (a === 'menu') { if (sheetAberto === 'sheetMenu') fecharSheet(); else if (D) abrirMenu(); }
+      else if (a === 'abrir-perfil') abrirPerfil();
+      else if (a === 'abrir-veiculos') abrirVeiculos();
+      else if (a === 'abrir-sobre') abrirSobre();
+      else if (a === 'sem-manual') toast('Salve o PDF do manual na pasta do veículo no Drive, com "manual" no nome.', true);
+      else if (a === 'remover-pessoa') removerPessoaBtn(el);
+      else if (a === 'trocar-veiculo') trocarVeiculo(el.getAttribute('data-id'));
+      else if (a === 'mostrar-novo-veiculo') mostrarNovoVeiculo(true);
+      else if (a === 'cancelar-novo-veiculo') mostrarNovoVeiculo(false);
       return;
     }
     if ((el = t.closest('[data-ir]'))) { irPara(el.getAttribute('data-ir'), el.getAttribute('data-filtro-ir')); return; }
@@ -862,6 +1039,9 @@
   $('formAbast').addEventListener('submit', salvarAbastecimento);
   $('formPend').addEventListener('submit', salvarPendencia);
   $('formNota').addEventListener('submit', salvarNota);
+  $('formNome').addEventListener('submit', salvarMeuNome);
+  $('formPessoa').addEventListener('submit', adicionarPessoaForm);
+  $('formVeiculo').addEventListener('submit', salvarVeiculo);
   $('arquivoNota').addEventListener('change', function () { enviarArquivoNota(this.files && this.files[0]); });
   ['aL', 'aPreco', 'aT'].forEach(function (id) { $(id).addEventListener('input', previaAbast); });
   $('aComb').addEventListener('click', function (e) {

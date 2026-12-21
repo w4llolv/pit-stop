@@ -22,10 +22,13 @@
  * o plano conta aquele item só pelo tempo (Plano!F pega o km do registro mais recente, não um antigo).
  * V3.4.1: fórmulas gravadas pelo app usam o separador do idioma da planilha (";" em português);
  * antes o total do serviço e do item saíam com #ERROR!. Bateria: troca a cada 3 anos.
+ * V4.0 (21/12/2026): login com a conta Google (só quem está na aba Usuarios), vários veículos
+ * (uma planilha por veículo, lista na aba Veiculos) e menu no canto superior direito com Perfil,
+ * Veículos, Manual, Sobre e atalhos. Arquivo novo: Conta.gs. O app chama tudo por app(nome, args).
  * Código completo e sempre atualizado: https://github.com/w4llolv/pit-stop (pasta apps-script/).
  */
 
-var VERSAO_APP = '3.4.1';
+var VERSAO_APP = '4.0.0';
 
 var SHEET_ID = '1r2lSuqpqIFoYYYtVQjjCM4EwOz0kRs9-X2iPtQxY_bw';
 // Recibos do Shell Box: marcador do Gmail (o "/" e espaços viram "-") e remetente
@@ -780,9 +783,22 @@ function include(nome) {
 }
 
 function doGet() {
+  // V4: cada pessoa entra com a própria conta Google; só quem está na lista (aba Usuarios) passa
+  try {
+    var u = usuario_();
+    if (!u.autorizado) {
+      return paginaSemAcesso_(u.email
+        ? 'A conta ' + u.email + ' ainda não tem acesso ao Pit Stop. Peça ao Wallace para te adicionar no app (menu > Perfil e acesso).'
+        : 'Não foi possível identificar sua conta Google. Abra o link logado na sua conta Google (no app da Web, "Executar como" precisa ser "Usuário que acessa o app da Web").');
+    }
+  } catch (e) {
+    return paginaSemAcesso_('Sua conta Google ainda não tem acesso aos dados do Pit Stop. Peça ao Wallace para te adicionar no app (menu > Perfil e acesso). Detalhe: ' + e.message);
+  }
+  SS_CACHE_ = central_();
   garantirEstrutura();
   limpezaUnica_();
   planoPreventivo33_();
+  abaVeiculos_();
   var out = HtmlService.createTemplateFromFile('Index').evaluate()
     .setTitle('Pit Stop')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
@@ -1021,7 +1037,9 @@ function getDashboard() {
     .sort(function (a, b) { return b[1] - a[1]; }).slice(0, 6).map(function (r) {
       return { id: r[0], data: iso_(r[1]), km: r[2], litros: r[3], total: r[5], posto: r[6], origem: r[12], obs: r[10] };
     });
-  var imp = JSON.parse(PropertiesService.getDocumentProperties().getProperty('ultimaImportacao') || 'null');
+  var conta = CTX_ ? infoConta_() : null;
+  // importação do Gmail (Shell Box e Nubank) é só do Clio e só do dono
+  var imp = conta && !conta.veiculo.central ? null : JSON.parse(PropertiesService.getDocumentProperties().getProperty('ultimaImportacao') || 'null');
 
   return {
     carro: { placa: carro_(2), modelo: carro_(3), kmAtual: kmAtual, dataKm: iso_(carro_(CARRO.dataKmAtual)), kmDia: kmDia },
@@ -1030,7 +1048,7 @@ function getDashboard() {
     consumo: consumo, abastecimentos: ultimos, ultimaImportacao: imp,
     categorias: aba_(ABAS.listas).getRange('A2:A').getValues().map(function (r) { return r[0]; }).filter(String),
     planilha: ss_().getUrl(),
-    mecanico: MECANICO, versao: VERSAO_APP
+    mecanico: MECANICO, versao: VERSAO_APP, conta: conta
   };
 }
 
@@ -1114,4 +1132,8 @@ function salvarKmAbastecimento(id, km) {
   throw new Error('Abastecimento não encontrado: ' + id);
 }
 
-function importarAgoraApp() { return importarTudo(); }
+/** Botão "importar" do app: lê o Gmail do dono, então só roda para o dono e no Clio. */
+function importarAgoraApp() {
+  if (CTX_ && (CTX_.usuario.papel !== 'dono' || CTX_.veiculo.planilha_id !== SHEET_ID)) return { shellbox: 0, extratos: 0, erros: [], pulou: true };
+  return importarTudo();
+}

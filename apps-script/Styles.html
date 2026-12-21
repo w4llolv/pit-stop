@@ -73,7 +73,7 @@
   .appbar.rolou { border-bottom-color: var(--line); }
   .appbar .logo { width: 40px; height: 40px; border-radius: 12px; flex: none; box-shadow: 0 4px 14px rgba(34, 197, 94, .25); }
   .appbar .tt { flex: 1; min-width: 0; }
-  .appbar h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+  .appbar h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .appbar .sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .icon-btn {
     width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center;
@@ -125,6 +125,38 @@
   button.kpi { text-align: left; color: inherit; transition: transform .15s var(--ease), background .2s; }
   button.kpi:active { transform: scale(.96); background: var(--surface-2); }
   .versao { text-align: center; font-size: 12px; color: var(--faint); margin-top: 22px; }
+
+  /* V4.0: menu do canto superior direito, perfil, veículos e sobre */
+  .icon-btn.avatar { border-radius: 50%; padding: 0; overflow: hidden; }
+  .icon-btn.avatar span { width: 100%; height: 100%; display: grid; place-items: center; font-weight: 700; font-size: 15px;
+    background: linear-gradient(145deg, #1d4a32, #14213a); color: var(--green); }
+  .avatar-g { width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 18px;
+    background: linear-gradient(145deg, #1d4a32, #14213a); color: var(--green); border: 1px solid rgba(34, 197, 94, .25); }
+  .menu-lista { display: flex; flex-direction: column; margin-top: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  .menu-item { display: flex; align-items: center; gap: 14px; padding: 13px 14px; color: var(--text); text-align: left; width: 100%; text-decoration: none; }
+  .menu-item + .menu-item { border-top: 1px solid var(--line); }
+  .menu-item:active { background: var(--surface); }
+  .menu-item .ic { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+  .menu-item .corpo { flex: 1; min-width: 0; }
+  .menu-item b { display: block; font-size: 15px; font-weight: 600; }
+  .menu-item span { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu-item > .i.sm { color: var(--faint); }
+  .menu-sep { height: 8px; background: var(--surface); }
+  .linha-campo { display: flex; gap: 8px; align-items: center; }
+  .linha-campo input { flex: 1; min-width: 0; }
+  .botoes.um { grid-template-columns: 1fr; }
+  .selo { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: var(--green-soft); color: var(--green); flex: none; }
+  .selo.cinza { background: var(--surface-2); color: var(--muted); }
+  .item.atual { background: rgba(34, 197, 94, .06); }
+  .item.toque { cursor: pointer; }
+  .item.toque:active { background: var(--surface-2); }
+  .sobre { text-align: center; padding: 0 4px 6px; }
+  .sobre .logo-g { width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 8px 24px rgba(34, 197, 94, .25); }
+  .sobre h3 { margin: 10px 0 0; font-size: 22px; }
+  .sobre .ver { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .sobre p { font-size: 14px; color: var(--muted); line-height: 1.5; margin: 14px 0; }
+  .sobre .autor { color: var(--text); }
+  .sobre .priv { font-size: 12.5px; color: var(--faint); }
 
   /* ---------- Telas ---------- */
   main { padding: 6px 16px calc(var(--nav-h) + 40px + var(--safe-b)); max-width: 640px; margin: 0 auto; }
@@ -254,7 +286,7 @@
   .campo label, .rotulo { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
   .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .tres { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-  input[type=text], input[type=date], input:not([type]), select {
+  input[type=text], input[type=email], input[type=date], input:not([type]), select {
     width: 100%; font-size: 16px; /* 16px evita o zoom automático do iPhone */
     padding: 12px 14px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--line-2);
     color: var(--text); outline: none; transition: border-color .2s, box-shadow .2s; -webkit-appearance: none; appearance: none;

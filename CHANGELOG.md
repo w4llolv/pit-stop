@@ -1,5 +1,25 @@
 # Versões
 
+## 4.0.0 (21/12/2026)
+- **Login com a conta Google.** O app passa a rodar com a conta de quem abre ("Executar como: usuário
+  que acessa o app"). Só entra quem é dono da planilha ou está na lista da aba nova **Usuarios**;
+  quem não está vê uma página "sem acesso" com o e-mail da conta usada.
+- **Perfil e acesso** (menu): seu nome no app, lista de quem tem acesso e, para o dono, "Dar acesso"
+  (pelo e-mail da conta Google) e "Remover". Dar acesso compartilha a planilha e as pastas dos veículos
+  com a pessoa (o Google manda um e-mail para ela); remover tira esse compartilhamento.
+- **Vários veículos.** Aba nova **Veiculos** na planilha do Clio, com o Clio como V01. "Adicionar veículo"
+  cria uma pasta ao lado da pasta do Clio e uma planilha só daquele veículo (cópia da do Clio, sem os dados,
+  com o mesmo plano), e compartilha com quem tem acesso. Cada pessoa escolhe o próprio veículo em uso.
+- **Menu no canto superior direito** (suas iniciais): Perfil e acesso, Veículos (mostra o atual; trocar ou
+  adicionar), Manual do veículo (PDF da pasta do veículo com "manual" no nome), Pasta no Drive, Abrir
+  planilha, Atualizar dados, Instalar no celular, Novidades e Sobre (versão, "Criado por Wallace Oliveira,
+  com o Claude (Anthropic)", código no GitHub e nota de privacidade).
+- O cabeçalho mostra o nome e a placa do veículo em uso.
+- Importar recibos do Gmail (Shell Box e Nubank) fica só para o dono e só no Clio: o app nunca lê o Gmail
+  de outra pessoa.
+- Arquivo novo: `Conta.gs`. Todas as chamadas do app passam por `app(nome, args)`, que confere o acesso
+  e abre a planilha do veículo escolhido.
+
 ## 3.4.1 (21/12/2026)
 - Bateria: o item do plano virou "Bateria (troca)", a cada 3 anos (bateria dura de 2 a 4); a partir de
   2 anos vale pedir teste de carga. Antes era "Teste da bateria" anual e acusava vencido. Já ajustado na planilha.

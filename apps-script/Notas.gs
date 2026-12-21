@@ -222,16 +222,22 @@ function buscarNotasNovas() {
       vistos[id] = true;
       novas++;
     });
-    PropertiesService.getDocumentProperties().setProperty('ultimaBuscaNotas', String(Date.now()));
+    PropertiesService.getDocumentProperties().setProperty(chaveBuscaNotas_(), String(Date.now()));
     return { novas: novas, pendentes: contarNotasPendentes_(), erros: erros };
   } finally {
     lock.releaseLock();
   }
 }
 
+/** Hora da última busca, separada por veículo (o Clio mantém a chave antiga). */
+function chaveBuscaNotas_() {
+  var id = ss_().getId();
+  return id === SHEET_ID ? 'ultimaBuscaNotas' : 'ultimaBuscaNotas_' + id;
+}
+
 /** Chamado pelo app ao abrir: só busca de novo se a última busca tiver mais de 10 minutos. */
 function buscarNotasSeVelho() {
-  var ult = Number(PropertiesService.getDocumentProperties().getProperty('ultimaBuscaNotas') || 0);
+  var ult = Number(PropertiesService.getDocumentProperties().getProperty(chaveBuscaNotas_()) || 0);
   if (Date.now() - ult < 10 * 60000) return { novas: 0, pendentes: contarNotasPendentes_(), pulou: true };
   return buscarNotasNovas();
 }
