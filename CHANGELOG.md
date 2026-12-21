@@ -1,5 +1,12 @@
 # Versões
 
+## 3.4.0 (21/12/2026)
+- km opcional ao registrar manutenção ("Fiz essa troca" e "+ Manutenção"), ao revisar nota de serviço
+  e no formulário do menu da planilha. Serviço antigo sem km anotado pode ser lançado só com a data.
+- Plano, coluna F (último km): agora é o km do registro mais recente daquele item. Se ele não tem km,
+  fica vazio e o item é acompanhado só pelo tempo (antes pegaria o km de um registro mais antigo e
+  podia acusar vencido por km sem estar). Fórmula já atualizada na planilha; os valores atuais não mudaram.
+
 ## 3.3.1 (21/12/2026)
 - Correção: a 3.3.0 escrevia as fórmulas dos itens novos do Plano com vírgula, e a planilha (em
   português) usa ponto e vírgula. As 7 linhas ficaram com "#ERROR!" e o app parou de abrir

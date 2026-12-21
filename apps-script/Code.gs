@@ -18,10 +18,12 @@
  * V3.3.1: as fórmulas das linhas novas do Plano são copiadas da linha 2 (a planilha está em
  * português e não aceitava fórmula escrita com vírgula), conserto automático de linhas com erro
  * e o app não trava mais se alguma célula do Plano tiver erro.
+ * V3.4: km opcional ao registrar manutenção ou nota (serviços antigos sem km anotado). Sem km,
+ * o plano conta aquele item só pelo tempo (Plano!F pega o km do registro mais recente, não um antigo).
  * Código completo e sempre atualizado: https://github.com/w4llolv/pit-stop (pasta apps-script/).
  */
 
-var VERSAO_APP = '3.3.1';
+var VERSAO_APP = '3.4.0';
 
 var SHEET_ID = '1r2lSuqpqIFoYYYtVQjjCM4EwOz0kRs9-X2iPtQxY_bw';
 // Recibos do Shell Box: marcador do Gmail (o "/" e espaços viram "-") e remetente
@@ -356,7 +358,7 @@ var CSS_ = '<style>body{font-family:Arial,sans-serif;font-size:13px}label{displa
 var HTML_SERVICO = CSS_ +
   '<div class="row">' +
   '<label>Data<br><input type="date" id="data"></label>' +
-  '<label>km<br><input id="km" size="9"></label>' +
+  '<label>km (se souber)<br><input id="km" size="9"></label>' +
   '<label>Oficina<br><input id="oficina" list="ofs"></label>' +
   '<label>Nº OS<br><input id="num_os" size="10"></label></div>' +
   '<datalist id="ofs"><option>PIAA Centro Automotivo<option>Sergio Motors<option>MercadoCar</datalist>' +
@@ -380,7 +382,7 @@ var HTML_SERVICO = CSS_ +
   'function salvar(){var itens=[];document.querySelectorAll("#t tr").forEach(function(tr,i){if(!i)return;' +
   'var o={};["tipo","descricao","categoria","qtd","valor_unit","garantia_meses"].forEach(function(k){o[k]=tr.querySelector("."+k).value});' +
   'if(o.descricao)itens.push(o)});' +
-  'if(!v("data")||!v("km")){document.getElementById("msg").textContent="Preencha data e km.";return}' +
+  'if(!v("data")){document.getElementById("msg").textContent="Preencha a data.";return}' +
   'document.getElementById("ok").disabled=true;' +
   'google.script.run.withSuccessHandler(function(id){google.script.host.close()})' +
   '.withFailureHandler(function(e){document.getElementById("msg").textContent=e.message;document.getElementById("ok").disabled=false})' +

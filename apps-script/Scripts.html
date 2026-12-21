@@ -1,5 +1,5 @@
 <!-- =====================================================================
-     Scripts.html — lógica do Pit Stop, app do Clio (V3.3, mobile-first)
+     Scripts.html — lógica do Pit Stop, app do Clio (V3.4, mobile-first)
      Incluído no fim do Index.html pela função include('Scripts') do Code.gs
      Conversa com o servidor só pelas funções que já existiam no Code.gs:
        getDashboard, atualizarKm, registrarManutencaoRapida, registrarAbastecimento,
@@ -506,7 +506,7 @@
     $('nLink').href = n.link || '#';
     $('nData').value = n.data || hojeIso();
     $('nKm').value = vazio(n.km) ? '' : n.km;
-    $('nKm').placeholder = D ? kmf(D.carro.kmAtual) : '';
+    $('nKm').placeholder = 'Opcional';
     $('nOf').value = n.oficina || '';
     $('nTotal').value = vazio(n.total) ? '' : Number(n.total).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
     $('nOs').value = n.numOs || '';
@@ -550,7 +550,7 @@
     var d = { arquivoId: n.arquivoId, modo: n.anexarEm ? modo : 'novo', servicoId: n.anexarEm ? n.anexarEm.id : '', num_os: $('nOs').value.trim() };
     if (d.modo === 'novo') {
       if (!$('nData').value) { err.textContent = 'Informe a data.'; return; }
-      if (!(numBR($('nKm').value) > 0)) { err.textContent = 'Informe o km da nota.'; return; }
+      if ($('nKm').value.trim() && !(numBR($('nKm').value) > 0)) { err.textContent = 'km inválido. Deixe em branco se não souber.'; return; }
       if (!catsNota.length && !(numBR($('nTotal').value) > 0)) { err.textContent = 'Marque o que foi feito ou informe o total.'; return; }
       d.data = $('nData').value; d.km = $('nKm').value; d.oficina = $('nOf').value.trim(); d.total = $('nTotal').value;
       d.pagamento = $('nPag').value.trim();
@@ -646,7 +646,7 @@
   function abrirServico(cat) {
     limparForm($('formServ'));
     $('sData').value = hojeIso();
-    $('sKm').placeholder = D ? kmf(D.carro.kmAtual) : '';
+    $('sKm').placeholder = 'Opcional';
     if (cat) $('sCat').value = cat;
     $('tServ').textContent = cat ? 'Registrar troca' : 'Registrar manutenção';
     abrirSheet('sheetServ');
@@ -712,7 +712,8 @@
     ev.preventDefault();
     var err = $('sErro');
     if (!$('sData').value) { err.textContent = 'Informe a data.'; return; }
-    if (!(numBR($('sKm').value) > 0)) { err.textContent = 'Informe o km.'; return; }
+    // km é opcional: serviço antigo muitas vezes não tem o km anotado (aí o plano conta só pelo tempo)
+    if ($('sKm').value.trim() && !(numBR($('sKm').value) > 0)) { err.textContent = 'km inválido. Deixe em branco se não souber.'; return; }
     var dados = { categoria: $('sCat').value, descricao: $('sDesc').value.trim(), data: $('sData').value, km: $('sKm').value,
       valor: $('sValor').value, valor_mo: $('sMo').value, oficina: $('sOf').value.trim() };
     ocupado('Registrando manutenção…', servidor('registrarManutencaoRapida', [dados]))
