@@ -345,6 +345,46 @@ function prepararV4() {
   return msg;
 }
 
+/**
+ * Link do Google para conceder as permissões que faltam ('' se está tudo autorizado).
+ * Confere todas as permissões que o projeto pede: com o consentimento por item do Google, a pessoa
+ * pode ter deixado alguma desmarcada (ex.: Planilhas) e aí nada funciona.
+ * forcar = true devolve um link mesmo se o Google disser que está tudo certo (usado depois de um erro de permissão).
+ */
+function urlAutorizacao_(forcar) {
+  try {
+    var info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL);
+    var falta = info.getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED;
+    if (falta || forcar) return info.getAuthorizationUrl() || 'sem-link';
+  } catch (e) {
+    console.warn('Não consegui conferir as permissões: ' + e.message);
+    if (forcar) return 'sem-link';
+  }
+  return '';
+}
+
+/** Página com o botão "Autorizar" (abre a tela de permissões do Google fora do quadro do Apps Script). */
+function paginaAutorizar_(url) {
+  var botao = url && url !== 'sem-link'
+    ? '<a class="btn" href="' + url.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" target="_top">Autorizar o Pit Stop</a>'
+    : '';
+  var html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Pit Stop</title>' +
+    '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b14;color:#e9eef7;' +
+    'font:16px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;padding:24px;box-sizing:border-box}' +
+    'main{max-width:360px}h1{font-size:22px;margin:0 0 8px;text-align:center}p,li{color:#8b98ae}ol{padding-left:20px}b{color:#e9eef7}' +
+    '.btn{display:block;text-align:center;margin:18px 0;padding:14px;border-radius:14px;background:#22c55e;color:#04210e;font-weight:700;text-decoration:none}' +
+    '</style></head><body><main><h1>Pit Stop</h1>' +
+    '<p>Falta liberar uma permissão para o app ler a planilha do carro.</p>' + botao +
+    '<ol><li>' + (botao ? 'Toque em <b>Autorizar o Pit Stop</b> e escolha sua conta.' : 'Feche e abra o app de novo.') + '</li>' +
+    '<li>Se aparecer "O Google não verificou este app": <b>Avançado</b> &gt; <b>Acessar Pit Stop (não seguro)</b>.</li>' +
+    '<li>Na lista de permissões, marque <b>Selecionar tudo</b> (ou todas as caixas) e toque em <b>Continuar</b>.</li>' +
+    '<li>Abra o app de novo.</li></ol>' +
+    '<p>Se continuar assim: em <b>myaccount.google.com/connections</b>, abra "Pit Stop", remova o acesso e abra o app de novo, marcando tudo.</p>' +
+    '<p style="font-size:13px">O app só usa as planilhas e as pastas dos veículos. O Gmail só é lido na conta do dono, para importar recibos.</p>' +
+    '</main></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle('Pit Stop').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
 /** Página para quem não tem acesso (o doGet mostra esta no lugar do app). */
 function paginaSemAcesso_(msg) {
   var html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Pit Stop</title>' +

@@ -1,5 +1,11 @@
 # Versões
 
+## 4.0.1 (22/12/2026)
+- Correção do primeiro acesso de outra pessoa: a tela de permissões do Google deixa desmarcar itens, e sem
+  "Planilhas" o app dava "Você não tem permissão para chamar SpreadsheetApp.openById". Agora o app confere
+  as permissões ao abrir e, se faltar alguma, mostra o botão **Autorizar o Pit Stop** com o passo a passo
+  (marcar "Selecionar tudo"). A mensagem "sem acesso" só aparece quando falta mesmo o acesso à planilha.
+
 ## 4.0.0 (21/12/2026)
 - **Login com a conta Google.** O app passa a rodar com a conta de quem abre ("Executar como: usuário
   que acessa o app"). Só entra quem é dono da planilha ou está na lista da aba nova **Usuarios**;

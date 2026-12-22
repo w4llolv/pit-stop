@@ -25,10 +25,11 @@
  * V4.0 (21/12/2026): login com a conta Google (só quem está na aba Usuarios), vários veículos
  * (uma planilha por veículo, lista na aba Veiculos) e menu no canto superior direito com Perfil,
  * Veículos, Manual, Sobre e atalhos. Arquivo novo: Conta.gs. O app chama tudo por app(nome, args).
+ * V4.0.1: quem desmarca permissões na tela do Google vê um botão para autorizar de novo (antes dava erro).
  * Código completo e sempre atualizado: https://github.com/w4llolv/pit-stop (pasta apps-script/).
  */
 
-var VERSAO_APP = '4.0.0';
+var VERSAO_APP = '4.0.1';
 
 var SHEET_ID = '1r2lSuqpqIFoYYYtVQjjCM4EwOz0kRs9-X2iPtQxY_bw';
 // Recibos do Shell Box: marcador do Gmail (o "/" e espaços viram "-") e remetente
@@ -783,6 +784,10 @@ function include(nome) {
 }
 
 function doGet() {
+  // V4.0.1: o Google deixa a pessoa desmarcar permissões na tela de consentimento. Sem elas o app
+  // não lê a planilha; em vez de dar erro, mostra o botão para autorizar de novo.
+  var autorizar = urlAutorizacao_();
+  if (autorizar) return paginaAutorizar_(autorizar);
   // V4: cada pessoa entra com a própria conta Google; só quem está na lista (aba Usuarios) passa
   try {
     var u = usuario_();
@@ -792,7 +797,8 @@ function doGet() {
         : 'Não foi possível identificar sua conta Google. Abra o link logado na sua conta Google (no app da Web, "Executar como" precisa ser "Usuário que acessa o app da Web").');
     }
   } catch (e) {
-    return paginaSemAcesso_('Sua conta Google ainda não tem acesso aos dados do Pit Stop. Peça ao Wallace para te adicionar no app (menu > Perfil e acesso). Detalhe: ' + e.message);
+    if (/permiss[ãa]o para chamar|auth\/|Required permissions/i.test(e.message)) return paginaAutorizar_(urlAutorizacao_(true));
+    return paginaSemAcesso_('Sua conta Google ainda não tem acesso à planilha do Pit Stop. Peça ao Wallace para te adicionar no app (menu > Perfil e acesso). Detalhe: ' + e.message);
   }
   SS_CACHE_ = central_();
   garantirEstrutura();

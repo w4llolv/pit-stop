@@ -1,7 +1,10 @@
-# Atualizar o Apps Script (versão 4.0.0)
+# Atualizar o Apps Script (versão 4.0.1)
 
 O código completo do app está nesta pasta. A 4.0 muda quem acessa o app (login com a conta Google),
 então além de colar o código é preciso mudar a implantação. Siga na ordem.
+
+**Vindo da 4.0.0?** Só mudaram `Code.gs` e `Conta.gs`: cole os dois, salve e publique uma nova versão
+(Implantar > Gerenciar implantações > ✏️ > Versão: Nova versão > Implantar). O resto já está feito.
 
 ## 1. Colar o código
 
@@ -11,8 +14,8 @@ então além de colar o código é preciso mudar a implantação. Siga na ordem.
 
    | Arquivo daqui | No editor | Mudou na 4.0? |
    |---|---|---|
-   | `Code.gs` | Code.gs | sim |
-   | `Conta.gs` | Conta.gs | **novo** |
+   | `Code.gs` | Code.gs | sim (4.0.1 também) |
+   | `Conta.gs` | Conta.gs | **novo** (4.0.1 também) |
    | `Notas.gs` | Notas.gs | sim |
    | `Index.html` | Index | sim |
    | `Styles.html` | Styles | sim |
@@ -57,10 +60,12 @@ Se o editor não deixar mudar "Executar como" nessa implantação, crie uma **No
 1. Ela abre o link logada na conta Google que você cadastrou.
 2. O Google mostra **"O Google não verificou este app"**: é normal em app pessoal feito no Apps Script.
    **Avançado > Acessar Pit Stop (não seguro) > Permitir**.
-3. A lista de permissões inclui Planilhas, Drive, Gmail e envio de e-mail porque o Apps Script pede tudo o
+3. Na lista de permissões, marque **Selecionar tudo** (ou todas as caixas). Se alguma ficar desmarcada,
+   o app mostra o botão **Autorizar o Pit Stop** para liberar de novo.
+4. A lista de permissões inclui Planilhas, Drive, Gmail e envio de e-mail porque o Apps Script pede tudo o
    que o código do projeto usa. Na prática o app só mexe nas planilhas e pastas dos veículos: a importação
    do Gmail (Shell Box e Nubank) roda só para o dono, e o envio de lembretes só pelo gatilho do dono.
-4. Se aparecer "Não foi possível abrir o arquivo" ou um erro do Google, normalmente é porque o navegador
+5. Se aparecer "Não foi possível abrir o arquivo" ou um erro do Google, normalmente é porque o navegador
    tem mais de uma conta Google logada. Abra numa aba anônima (entrando só com a conta dela) ou use o
    perfil do Chrome que tem só essa conta.
 
